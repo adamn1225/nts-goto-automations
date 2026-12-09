@@ -1,0 +1,20 @@
+[Unit]
+Description=NTS GoTo queue reset worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bender
+WorkingDirectory=/home/bender/nts-queue-automations
+# Set an absolute path to this host's Node.js 22.18+ executable.
+ExecStart=/ABSOLUTE/PATH/TO/node --import tsx scripts/worker.ts
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=120
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

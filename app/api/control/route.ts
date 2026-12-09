@@ -1,0 +1,78 @@
+import { config, assertWritable } from "@/lib/config";
+import { guard, body, errorResponse } from "@/lib/security";
+import { provider, connectionInfo, collection, gotoRequest } from "@/lib/goto";
+import { audit, audits, get, put, remove, schedules, list } from "@/lib/db";
+import { preview, execute, changeMember, runs } from "@/lib/operations";
+import { validateSchedule } from "@/lib/schedule";
+import { analyze, demoReport } from "@/lib/evidence";
+import type { Evidence, Plan } from "@/lib/types";
+import { authProvider } from "@/lib/supabase";
+
+export async function GET(request: Request) {
+  try {
+    const operator=await guard(request);
+    const c=config(), p=provider();
+    const connection=c.mode==="demo" ? {connected:false,scopes:[]} : connectionInfo();
+    let readError:string|undefined;
+    let queues=await p.queues().catch(error=>{if(connection.connected)readError=error instanceof Error ? error.message : "GoTo queue discovery failed.";return [];});
+    queues=queues.sort((a,b)=>a.extensionNumber.localeCompare(b.extensionNumber));
+    const requested=new URL(request.url).searchParams.get("queue");
+    const selected=queues.find(q=>q.id===requested) || queues.find(q=>q.extensionNumber==="180") || queues[0];
+    const members=selected ? await p.members(selected.id).catch(error=>{readError=error instanceof Error ? error.message : "GoTo roster retrieval failed.";return [];}) : [];
+    return Response.json({mode:c.mode,authProvider:authProvider(),operator,queues,selected,members,readError,schedules:schedules(),runs:runs().slice(0,30),audit:audits(),evidence:list<Evidence[]>("evidence").flat(),worker:get("meta","worker"),connection,writes:c.writes,allowlist:c.allowlist,oauthConfigured:!!(process.env.GOTO_CLIENT_ID && process.env.GOTO_CLIENT_SECRET && process.env.TOKEN_ENCRYPTION_KEY),timezone:c.timezone}, {headers:{"Cache-Control":"no-store"}});
+  }catch(error){return errorResponse(error);}
+}
+export async function POST(request: Request) {
+  try {
+    const operator=await guard(request,true);
+    const b=await body(request);
+    const text=(key:string) => {const v=b[key];if(typeof v!=="string" || !v || v.length>300)throw new Error(`Invalid ${key}.`);return v;};
+    switch(b.action){
+      case "preview": return Response.json(await preview(text("queueId")));
+      case "execute": {
+        const id=text("planId"), plan=get<Plan>("plans",id);
+        if(!plan || b.confirmation!==`RESET ${plan.queue.extensionNumber}`)throw new Error("Type the reset confirmation exactly.");
+        return Response.json(await execute(id,`operator:${operator.id}`));
+      }
+      case "member": {
+        if(typeof b.login!=="boolean")throw new Error("Specify login or logout.");
+        return Response.json(await changeMember(text("queueId"),text("userKey"),b.login));
+      }
+      case "schedule": {
+        const schedule=validateSchedule(b.schedule);
+        const queues=await provider().queues();
+        for(const id of schedule.queueIds)if(!queues.some(q=>q.id===id))throw new Error("Schedule queue is not in this account.");
+        if(schedule.enabled)for(const id of schedule.queueIds)assertWritable(id);
+        put("schedules",schedule.id,schedule);audit("schedule.updated",`${schedule.label}: ${schedule.time} Eastern; ${schedule.enabled ? "enabled" : "disabled"}; days ${schedule.days.join(",")}; queues ${schedule.queueIds.join(",")}`);
+        return Response.json(schedule);
+      }
+      case "schedule-delete": {const id=text("id");remove("schedules",id);audit("schedule.deleted",id);return Response.json({ok:true});}
+      case "demo-restore": {
+        if(config().mode!=="demo")throw new Error("Demo action only.");
+        const {demoMembers}=await import("@/lib/goto");put("demo","members",demoMembers);audit("demo.restored","Simulated roster restored.");return Response.json({ok:true});
+      }
+      case "report-sample": {
+        if(config().mode!=="demo")throw new Error("Demo action only.");
+        const report=demoReport(), evidence=analyze(report);put("evidence",report.conversationSpaceId,evidence);return Response.json(evidence);
+      }
+      case "report-import":
+      case "report-fetch": {
+        if(b.action==="report-fetch" && config().mode!=="live")throw new Error("Connect GoTo in live mode to fetch reports.");
+        const report=b.action==="report-fetch" ? await gotoRequest<Record<string,unknown>>(`/call-events-report/v1/reports/${encodeURIComponent(text("conversationSpaceId"))}`) : b.report as Record<string,unknown>;
+        if(config().mode==="live" && report?.accountKey!==config().account)throw new Error("Report does not belong to the configured account.");
+        const evidence=analyze(report);put("evidence",String(report.conversationSpaceId),evidence);audit("report.analyzed",`${report.conversationSpaceId}: ${evidence.length} participant observations`);return Response.json(evidence);
+      }
+      case "support": {
+        if(config().mode==="demo")return Response.json({devices:[{id:"demo-device",name:"Sample desk phone",modelName:"Yealink (sample)",assignedUserKey:"demo-andrew",macAddress:"Demo data"}],users:[],note:"Demo inventory. Auto-answer configuration is not exposed by this API."});
+        const c=config();
+        const devices=await collection<Record<string,unknown>>(`/voice-admin/v1/devices?accountKey=${encodeURIComponent(c.account)}&pageSize=100`);
+        return Response.json({devices:devices.map(({id,name,modelName,assignedUserKey,macAddress})=>({id,name,modelName,assignedUserKey,macAddress})),note:"Read-only inventory. A device appearing here does not establish its auto-answer setting."});
+      }
+      case "find-me": {
+        if(config().mode!=="live")return Response.json({demo:true,note:"Connect GoTo to inspect an extension's routing. No routing changes are made."});
+        return Response.json(await gotoRequest(`/voice-admin/v1/extensions/${encodeURIComponent(text("extensionId"))}/find-me-follow-me`));
+      }
+      default: throw new Error("Unknown action.");
+    }
+  }catch(error){return errorResponse(error);}
+}

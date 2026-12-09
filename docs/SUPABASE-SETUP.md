@@ -1,0 +1,59 @@
+# New Supabase project setup
+
+Supabase operator sign-in and a protected operator-access table are prepared. **No cloud project has been created, no migration has been applied remotely, and no Supabase credentials are configured.** The local demo continues to work until setup is complete.
+
+## What goes where
+
+| Data | Location in this version |
+| --- | --- |
+| Application email/password accounts | Supabase Auth, after setup |
+| Operator access and administrator/viewer role | Supabase Postgres `public.app_operators` |
+| GoTo users, admin-role evidence, extensions, queues, current queue logins | Read from GoTo APIs on demand |
+| Schedules, encrypted GoTo OAuth tokens, reset history, audit, worker locks and occurrence claims | Existing local SQLite database |
+
+Operational data has **not** been migrated to Supabase. The web app and worker must share the same durable host and SQLite file. A future database migration must preserve atomic locking and occurrence claims; configuring Supabase Auth alone does not make the worker distributed or serverless.
+
+## Provision and grant access
+
+1. Create a Supabase project named `nts-queue-automations` in the organization's approved region and billing plan. Store its database password in the approved password manager.
+2. In Authentication settings, enable email/password authentication and **disable public signups**. Configure the approved site URL and session policy. This app does not provide public signup or invitation/password-recovery callback pages.
+3. Run `supabase/migrations/202612080001_operator_access.sql` once using the authorized SQL Editor or the team's authenticated migration workflow. It enables row-level security and permits authenticated users to read only their own enabled operator record. No client insert/update/delete policies exist, so an operator cannot self-promote.
+4. Create and confirm the first approved email/password account through the team's authorized Supabase user-management procedure. For a pilot, use the dashboard's Create User flow and the organization's secure password delivery/rotation process. Do not assume Supabase invite/recovery links are handled by this app.
+5. Copy that Auth user's UUID, then grant access in the authorized SQL Editor. Replace the placeholders before running:
+
+```sql
+insert into public.app_operators (user_id, display_name, role, enabled)
+values ('REPLACE_WITH_AUTH_USER_UUID', 'Operator name', 'administrator', true);
+```
+
+Use `viewer` for read-only dashboards, directory, and help access. Mutations, schedule changes, report imports, administrator support actions, and GoTo connection management require `administrator`. These application roles do not alter GoTo roles or a broker's queue eligibility.
+
+## Configure the server
+
+Use `.env.local` with restricted permissions. The publishable key is sufficient: **no Supabase service-role or secret API key is needed by this application**.
+
+```dotenv
+AUTH_PROVIDER=supabase
+SUPABASE_URL=https://YOUR_PROJECT_REFERENCE.supabase.co
+SUPABASE_PUBLISHABLE_KEY=YOUR_PROJECT_PUBLISHABLE_KEY
+APP_URL=http://localhost:3000
+TOKEN_ENCRYPTION_KEY=YOUR_64_HEX_CHARACTER_KEY
+SESSION_SECRET=YOUR_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS
+```
+
+Keep an existing token encryption key if GoTo is already connected; changing it makes stored credentials unreadable. Use HTTPS and the exact `APP_URL` origin for a team deployment. Supabase requests require HTTPS except for a loopback development instance. Restart after environment changes. You may leave `GOTO_MODE=demo` while testing Supabase sign-in against simulated GoTo data.
+
+The sign-in screen switches to email/password. Every protected request validates the access token through Supabase's user endpoint and reads the enabled operator row through RLS. The token is encrypted in an HttpOnly, SameSite cookie. Sessions last at most one hour and require sign-in again; silent refresh and self-service recovery are not implemented. The shared local administrator-password path is not accepted while `AUTH_PROVIDER=supabase` is selected.
+
+## Verify against the new project
+
+- An enabled administrator can sign in and sees the correct operator identity.
+- A valid Auth user without an enabled operator row cannot enter the app.
+- A viewer can read the directory/help but cannot mutate data or authorize GoTo, including direct API calls.
+- Setting `enabled=false` blocks the next protected request even while its access token remains valid.
+- Authenticated clients cannot insert/update/delete operator rows or promote themselves. Never supply an administrative database key to browser code.
+- Logout clears the app cookie; expiry requires sign-in again. Verify outage handling and the organization's account-recovery procedure.
+
+Automated tests mock the Supabase HTTP boundary and verify user lookup, enabled access, viewer restrictions, and revoked access. The SQL migration, hosted Auth behavior, and RLS policies have **not** been tested against a real Supabase project yet.
+
+References: [password authentication](https://supabase.com/docs/guides/auth/passwords), [row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security), [API keys](https://supabase.com/docs/guides/api/api-keys).
