@@ -1,7 +1,8 @@
+import {inviteOperator,sendPasswordLink} from "@/lib/invitations";
 import { guard, body, errorResponse } from "@/lib/security";
 import {canManageOperator} from "@/lib/integration-owner";
 import { audit } from "@/lib/db";
-import { authProvider, listOperators, createOperator, updateOperator, setOperatorPassword } from "@/lib/supabase";
+import { authProvider, listOperators, updateOperator } from "@/lib/supabase";
 function requireSupabase() {
     if (authProvider() !== "supabase")
         throw new Error("Account management is available when AUTH_PROVIDER=supabase.");
@@ -28,9 +29,10 @@ export async function POST(request: Request) {
             throw new Error("Invalid account."); if(!canManageOperator(me.id,id))throw new Error("Only the integration owner can manage that account.");return id; };
         switch (b.action) {
             case "create": {
-                const email = text("email").toLowerCase(), id = await createOperator(email, String(b.password ?? ""), text("name"), text("role"));
+                const email = text("email").toLowerCase(), result = await inviteOperator(email, text("name"), text("role"));
                 (await audit("operator.created", `${email} (${text("role")}) created by ${me.id}`));
-                return Response.json({ id });
+                await audit(`invitation.${result.mail.status}`,`${result.id}: ${result.mail.detail||"SendGrid accepted invitation"}`);
+                return Response.json({...result,notice:result.mail.status==="accepted"?"Invitation email accepted by SendGrid. The user will choose their own password.":`Account created, but email status is ${result.mail.status}. Use Resend invitation after checking SendGrid activity.`});
             }
             case "update": {
                 const id = target();
@@ -41,11 +43,11 @@ export async function POST(request: Request) {
                 (await audit("operator.updated", `${id}: ${JSON.stringify({ role: b.role, enabled: b.enabled })} by ${me.id}`));
                 return Response.json({ ok: true });
             }
-            case "reset-password": {
+            case "send-password-link": {
                 const id = target();
-                await setOperatorPassword(id, String(b.password ?? ""));
-                (await audit("operator.password-reset", `${id} by ${me.id}`));
-                return Response.json({ ok: true });
+                const mail=await sendPasswordLink(id);
+                (await audit("operator.password-link", `${id} by ${me.id}; email ${mail.status}${mail.detail?`; ${mail.detail}`:""}`));
+                return Response.json({mail,notice:mail.status==="accepted"?"Password link accepted by SendGrid.":`Email ${mail.status}. Check SendGrid activity before resending.`});
             }
             default: throw new Error("Unknown action.");
         }

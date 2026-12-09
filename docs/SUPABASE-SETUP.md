@@ -16,7 +16,7 @@ The operational migration adds atomic leases, occurrence claims and job enqueuei
 ## Provision and grant access
 
 1. Create a Supabase project (this deployment uses `nts-goto-automations`) in the organization's approved region and billing plan. Store its database password in the approved password manager.
-2. In Authentication settings, enable email/password authentication and **disable public signups**. Configure the approved site URL and session policy. This app does not provide public signup or invitation/password-recovery callback pages.
+2. In Authentication settings, enable email/password authentication and **disable public signups**. Configure the approved site URL and session policy. This app provides admin-issued invitation/password setup pages; public signup and public self-service recovery are not provided. See [email and login setup](EMAIL-AND-LOGIN.md).
 3. Run `supabase/migrations/202612080001_operator_access.sql` once using the authorized SQL Editor or the team's authenticated migration workflow. It enables row-level security and permits authenticated users to read only their own enabled operator record. No client insert/update/delete policies exist, so an operator cannot self-promote.
 4. Create and confirm the first approved email/password account through the team's authorized Supabase user-management procedure. For a pilot, use the dashboard's Create User flow and the organization's secure password delivery/rotation process. Do not assume Supabase invite/recovery links are handled by this app.
 5. Copy that Auth user's UUID, then grant access in the authorized SQL Editor. Replace the placeholders before running:
@@ -30,7 +30,7 @@ Use `viewer` for read-only dashboards, directory, and help access. Mutations, sc
 
 ## Configure the server
 
-Use `.env.local` with restricted permissions. The publishable key covers sign-in and password changes. The **Operators** page (administrators only) creates accounts, changes roles, disables accounts and resets passwords, which requires a server-only secret key: set `SUPABASE_SECRET_KEY` (Project Settings > API Keys > secret key) in `.env.local` and in Netlify as a secret variable. It is used only in server code and never sent to the browser; without it, the rest of the app works and the Operators page reports that the key is missing. Create the first administrator as described above; after that, further accounts can be added from the Operators page.
+Use `.env.local` with restricted permissions. The publishable key covers sign-in and password changes. The **Operators** page (administrators only) creates accounts, changes roles, disables accounts and sends password links, which requires a server-only secret key: set `SUPABASE_SECRET_KEY` (Project Settings > API Keys > secret key) in `.env.local` and in Netlify as a secret variable. It is used only in server code and never sent to the browser; this server key is also required for cloud operational storage and resolving either NTS email domain at sign-in. Create the first administrator as described above; after that, further accounts can be invited from the Operators page without an administrator choosing their passwords.
 
 ```dotenv
 AUTH_PROVIDER=supabase
@@ -73,3 +73,5 @@ npm run db:types         # regenerate lib/database.types.ts from the linked proj
 Create a new migration with `npm run db:new -- add_something`, edit the generated SQL file, preview with `db:push:dry`, apply with `db:push`, then run `db:types` and commit the result. `npm run db:types:local` generates from a local Supabase stack (`supabase start`, requires Docker). A failed generation leaves the existing types file untouched.
 
 Netlify does not run migrations: apply them from a trusted machine or CI before deploying. Netlify needs only the runtime variables (`AUTH_PROVIDER`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, etc.), never the CLI access token or database password. Set `STORAGE_BACKEND=supabase` on Netlify and apply `202612090001_operational_storage.sql` before deploying the cloud-compatible code.
+
+Apply `202612090002_operator_invitations.sql` for invitation/password setup tracking. See [Email and login](EMAIL-AND-LOGIN.md) for SendGrid, domain aliases and delivery verification.

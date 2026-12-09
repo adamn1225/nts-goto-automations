@@ -20,7 +20,9 @@
     "storage:migrate:dry": "tsx scripts/migrate-storage.ts",
     "storage:migrate": "tsx scripts/migrate-storage.ts --apply",
     "storage:verify": "tsx scripts/verify-cloud.ts",
-    "deploy:verify": "tsx scripts/verify-deployment.ts"
+    "deploy:verify": "tsx scripts/verify-deployment.ts",
+    "email:verify": "tsx scripts/verify-email.ts",
+    "email:verify:deployed": "tsx scripts/verify-email-deployment.ts"
   },
   "dependencies": {
     "dotenv": "^18.0.10",

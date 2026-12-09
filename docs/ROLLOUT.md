@@ -16,7 +16,7 @@ Initial target from the user's screenshot: **GoTo TEST QUEUE, extension 180**. A
 ## Operating decisions still needed
 
 - Netlify hosts the web app and cloud functions; Supabase supplies individual operator identity and durable state. Configure database backups and monitoring ownership. See [Netlify operations](NETLIFY-OPERATIONS.md).
-- Who receives an alert for worker downtime, expired GoTo authorization, partial resets, and provider errors. No external notifications are sent by this build.
+- Who receives an alert for worker downtime, expired GoTo authorization, partial resets, and provider errors. Invitations and queue/schedule change summaries use SendGrid; outage and reset-failure alerts remain unconfigured.
 - Whether any queue needs exclusions for on-call staff, holidays, or active calls. No automatic exemptions or holiday calendar are implemented.
 - Whether the business can replace after-hours blast ring with sequential allocation; otherwise, who manages approved phone provisioning and corroborates suspected automation with GoTo.
 

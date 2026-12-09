@@ -14,6 +14,7 @@ export async function POST(request: Request) {
             const headers = new Headers();
             headers.append("Set-Cookie", (await cookie("nts_session", "", 0)));
             headers.append("Set-Cookie", (await cookie("nts_supabase", "", 0)));
+            headers.append("Set-Cookie", (await cookie("nts_setup", "", 0)));
             return Response.json({ ok: true }, { headers });
         }
         const attempt = (await get<{

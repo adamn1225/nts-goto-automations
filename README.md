@@ -16,6 +16,8 @@ Open **http://localhost:3000**. The default workspace is **demo**: membership ch
 
 ## What works
 
+- Admin-issued email invitations let users choose their own passwords. Both NTS email domains resolve to the same existing identity. Enabled administrators receive aggregated queue/schedule change emails. See [email and login](docs/EMAIL-AND-LOGIN.md).
+
 - **History** retrieves completed call summaries (`cr.v1.read`) and queue-caller visits (`queue-caller.v1.read` plus the relevant Contact Center entitlement). Last 24 hours/7 days or custom UTC-converted windows up to 31 days, queue filtering, and explicit pagination. Fetch times display in Eastern. Summary counts and queue-visit counts are kept separate.
 - History can fetch and analyze individual inbound detailed reports, or up to ten displayed inbound reports, into **Pickup review**. This is an on-demand import, not continuous live event ingestion. Existing OAuth grants need reconnection after adding history scopes to the GoTo client. History never changes queue membership.
 
@@ -78,4 +80,4 @@ npm run build
 
 Tests cover Eastern time/DST, arbitrary schedules, event completeness, token tampering, live write guards, immutable reset snapshots, lost responses, rejoining users, queue locks, replay rejection, and two real worker processes sharing a due occurrence.
 
-See [API notes and auto-answer investigation](docs/API-NOTES.md) for verified paths, documentation discrepancies, evidence limitations, and next integration steps. Automatic live event ingestion, subscription renewal, historical bulk sync, presence, aggregate broker scoring, device provisioning changes, and notifications to Slack/email are not implemented.
+See [API notes and auto-answer investigation](docs/API-NOTES.md) for verified paths, documentation discrepancies, evidence limitations, and next integration steps. Automatic live event ingestion, subscription renewal, historical bulk sync, presence, aggregate broker scoring, device provisioning changes, and Slack/outage alerts are not implemented. SendGrid invitations and queue/schedule summaries are available as described above.

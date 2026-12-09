@@ -19,6 +19,8 @@ export type Database = {
           created_at: string
           display_name: string
           enabled: boolean
+          invited_at: string | null
+          password_set_at: string | null
           role: string
           user_id: string
         }
@@ -27,6 +29,8 @@ export type Database = {
           created_at?: string
           display_name?: string
           enabled?: boolean
+          invited_at?: string | null
+          password_set_at?: string | null
           role: string
           user_id: string
         }
@@ -34,6 +38,8 @@ export type Database = {
           created_at?: string
           display_name?: string
           enabled?: boolean
+          invited_at?: string | null
+          password_set_at?: string | null
           role?: string
           user_id?: string
         }

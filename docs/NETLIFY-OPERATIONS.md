@@ -57,3 +57,7 @@ To stop automatic resets, disable affected schedules or set the worker flag fals
 If a grant expires or loses privileges, only the owner reconnects through Connection. Replacement authorization is tested against GoTo account discovery and queue reads before saved tokens are replaced. Application roles never grant GoTo permissions. Review the audit trail for changes; no Slack/email outage alerts are configured.
 
 References: [Netlify background functions](https://docs.netlify.com/build/functions/background-functions/), [scheduled functions](https://docs.netlify.com/build/functions/scheduled-functions/), [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security).
+
+## Email invitations and alias sign-in
+
+Apply the invitation tracking migration and configure SendGrid server variables for production before the next deployment. [Email and login](EMAIL-AND-LOGIN.md) covers user-chosen passwords, either NTS domain at sign-in and administrator summaries.
