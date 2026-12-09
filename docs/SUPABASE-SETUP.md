@@ -57,3 +57,19 @@ The sign-in screen switches to email/password. Every protected request validates
 Automated tests mock the Supabase HTTP boundary and verify user lookup, enabled access, viewer restrictions, and revoked access. The SQL migration, hosted Auth behavior, and RLS policies have **not** been tested against a real Supabase project yet.
 
 References: [password authentication](https://supabase.com/docs/guides/auth/passwords), [row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security), [API keys](https://supabase.com/docs/guides/api/api-keys).
+
+## Deploy migrations and generate types with the Supabase CLI
+
+`supabase/config.toml` holds the CLI configuration; migrations live in `supabase/migrations/`. Authenticate once with `supabase login` (or set `SUPABASE_ACCESS_TOKEN`), then link the project (the reference is in Project Settings > General; you are asked for the database password):
+
+```bash
+npm run db:link -- YOUR_PROJECT_REF
+npm run db:status        # local vs. remote migration history
+npm run db:push:dry      # preview pending migrations
+npm run db:push          # apply them to the linked project
+npm run db:types         # regenerate lib/database.types.ts from the linked project
+```
+
+Create a new migration with `npm run db:new -- add_something`, edit the generated SQL file, preview with `db:push:dry`, apply with `db:push`, then run `db:types` and commit the result. `npm run db:types:local` generates from a local Supabase stack (`supabase start`, requires Docker). A failed generation leaves the existing types file untouched.
+
+Netlify does not run migrations: apply them from a trusted machine or CI before deploying. Netlify needs only the runtime variables (`AUTH_PROVIDER`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, etc.), never the CLI access token or database password. Remember the SQLite worker caveat above: Netlify's serverless runtime is not a durable host for it.
