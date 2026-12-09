@@ -64,6 +64,13 @@ export async function GET(request: Request) {
         worker: await get("meta", "worker"),
         connection,
         writes: c.writes,
+        scheduler: {
+          enabled: process.env.QUEUE_WORKER_ENABLED === "true",
+          writesEnabled: c.writes,
+          accountSelected: !!c.account,
+          mode: c.mode,
+          allowlist: c.allowlist,
+        },
         allowlist: c.allowlist,
         oauthConfigured: !!(
           process.env.GOTO_CLIENT_ID &&

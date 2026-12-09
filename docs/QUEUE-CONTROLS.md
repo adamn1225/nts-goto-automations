@@ -16,6 +16,14 @@ Select target queues, Eastern time, weekdays or a single calendar date. One-date
 
 The editor provides searchable, bounded-height queue and agent lists, optional logout exceptions, and a plain-language summary before saving. Its switch says **Schedule on/off**, and explains that it controls this automation only. Saving does not start the worker or immediately run an action.
 
+### Before a live schedule can run
+
+The schedule page reports these prerequisites separately: `QUEUE_WORKER_ENABLED=true`, `GOTO_ENABLE_WRITES=true`, the selected GoTo account, and each target queue being allowed for app changes. The rule itself must also be saved ON, and the worker must have a recent heartbeat. Saving a rule OFF only stores its settings; it will never create a scheduled job. The save button explicitly distinguishes saving ON from saving OFF.
+
+Check the environment serving the app. `.env.local` configures local development; it does not change Netlify. `.env.example` is a template. Production function variables are configured in Netlify, and changes take effect after redeployment. Check the deployed app's readiness panel and Activity when testing a Netlify schedule. A localhost process may use a different database and different flags.
+
+For a controlled test, choose **Log out selected agents**, select only the intended user, select only the intended queue, and choose a future one-time date/time. A rule configured as logout-all can affect every logged-in agent in its target queues. Missed 5 PM rules are not replayed later merely because flags are enabled afterward.
+
 Existing saved rules without an action remain **logout-all**. Existing plans, history and job records remain readable. The local worker and Netlify background worker both support the new actions. Netlify jobs record a settings fingerprint: editing a dispatched schedule causes the old pending job to be skipped, rather than executing a newly substituted action. Running actions are not cancelled by later edits. Equivalent same-minute rules deduplicate; conflicting login/logout targets for the same queue/time/day are rejected on save. Use different minutes for different intended actions.
 
 ## Manual controls

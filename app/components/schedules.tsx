@@ -3,25 +3,36 @@ import { useState } from "react";
 import { queueAction, queueActionLabels } from "@/lib/queue-actions";
 import type { Queue, Schedule } from "@/lib/types";
 import { QueueActionFields } from "./queue-action-fields";
+import { scheduleBlockers, type SchedulerStatus } from "@/lib/schedule-readiness";
+const CHIP_LIMIT = 12;
+const RESULT_LIMIT = 6;
 export function ScheduleCard({
   schedule,
   queues,
   busy,
   save,
   remove,
+  scheduler,
 }: {
   schedule: Schedule;
   queues: Queue[];
   busy: boolean;
   save: (s: Schedule) => void;
   remove: () => void;
+  scheduler: SchedulerStatus;
 }) {
   const [draft, setDraft] = useState(schedule),
     [search, setSearch] = useState("");
-  const visible = queues.filter((q) =>
-    `${q.name} ${q.extensionNumber}`.toLowerCase().includes(search.toLowerCase()),
+  const [showAllChips, setShowAllChips] = useState(false),
+    [showAllResults, setShowAllResults] = useState(false);
+  const available = queues.filter(
+    (q) =>
+      !draft.queueIds.includes(q.id) &&
+      `${q.name} ${q.extensionNumber}`.toLowerCase().includes(search.toLowerCase()),
   );
+  const setQueues = (queueIds: string[]) => setDraft({ ...draft, queueIds });
   const selected = queues.filter((q) => draft.queueIds.includes(q.id));
+  const blockers = scheduleBlockers(draft, scheduler);
   return (
     <form
       className="panel schedule-card"
@@ -46,6 +57,24 @@ export function ScheduleCard({
         This switch enables this automation only. It does not turn incoming queue calls on or off.
         Save to apply changes.
       </p>
+      <div className={`message ${draft.enabled && !blockers.length ? "success" : "warning"}`}>
+        <div>
+          <strong>
+            {draft.enabled ? "Schedule ON after saving" : "Schedule OFF — will not run"}
+          </strong>
+          {blockers.length > 0 && (
+            <>
+              <p>Required before this schedule can run:</p>
+              <ul>
+                {blockers.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {!draft.enabled && <p>Saving this form keeps it OFF unless you check Schedule on.</p>}
+        </div>
+      </div>
       <label>
         Schedule name
         <input
@@ -146,52 +175,86 @@ export function ScheduleCard({
       )}
       <fieldset>
         <legend>Target queues · {selected.length} selected</legend>
+        {selected.length > 0 && (
+          <div className="queue-chips">
+            {(showAllChips ? selected : selected.slice(0, CHIP_LIMIT)).map((q) => (
+              <span className="queue-chip" key={q.id}>
+                {q.name} · {q.extensionNumber}
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Remove ${q.name}`}
+                  onClick={() => setQueues(draft.queueIds.filter((id) => id !== q.id))}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            {selected.length > CHIP_LIMIT && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setShowAllChips(!showAllChips)}
+              >
+                {showAllChips ? "Show fewer" : `Show all ${selected.length}`}
+              </button>
+            )}
+          </div>
+        )}
         <input
           aria-label="Search target queues"
           type="search"
-          placeholder="Search names or extensions"
+          placeholder="Search to add queues by name or extension"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setShowAllResults(false);
+          }}
         />
-        <div className="queue-selection-list">
-          {visible.map((q) => (
-            <label className="checkbox-label" key={q.id}>
-              <input
-                disabled={busy}
-                type="checkbox"
-                checked={draft.queueIds.includes(q.id)}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    queueIds: e.target.checked
-                      ? [...draft.queueIds, q.id]
-                      : draft.queueIds.filter((id) => id !== q.id),
-                  })
-                }
-              />
-              {q.name} · Ext {q.extensionNumber}
-            </label>
+        <div className="queue-results">
+          {(showAllResults ? available : available.slice(0, RESULT_LIMIT)).map((q) => (
+            <button
+              type="button"
+              className="queue-result"
+              key={q.id}
+              disabled={busy}
+              onClick={() => setQueues([...draft.queueIds, q.id])}
+            >
+              <span>
+                {q.name} · Ext {q.extensionNumber}
+              </span>
+              <strong>+ Add</strong>
+            </button>
           ))}
+          {!available.length && (
+            <p className="muted">
+              {search ? "No matching queues left to add." : "All queues are selected."}
+            </p>
+          )}
         </div>
         <div className="selection-actions">
+          {available.length > RESULT_LIMIT && (
+            <button
+              className="text-button"
+              type="button"
+              onClick={() => setShowAllResults(!showAllResults)}
+            >
+              {showAllResults ? "Show fewer" : `Show all ${available.length} results`}
+            </button>
+          )}
           <button
             className="text-button"
             type="button"
-            disabled={busy || !visible.length}
-            onClick={() =>
-              setDraft({
-                ...draft,
-                queueIds: [...new Set([...draft.queueIds, ...visible.map((q) => q.id)])],
-              })
-            }
+            disabled={busy || !available.length}
+            onClick={() => setQueues([...draft.queueIds, ...available.map((q) => q.id)])}
           >
-            Select {visible.length} matching
+            Add {available.length} {search ? "matching" : "remaining"}
           </button>
           <button
             className="text-button"
             type="button"
-            disabled={busy}
-            onClick={() => setDraft({ ...draft, queueIds: [] })}
+            disabled={busy || !selected.length}
+            onClick={() => setQueues([])}
           >
             Clear queues
           </button>
@@ -215,8 +278,8 @@ export function ScheduleCard({
         </small>
       </div>
       <div className="schedule-bottom">
-        <button className="btn primary" disabled={busy}>
-          Save schedule
+        <button className="btn primary" disabled={busy || (draft.enabled && blockers.length > 0)}>
+          {draft.enabled ? "Save enabled schedule" : "Save schedule as OFF"}
         </button>
         <button type="button" className="text-button muted" disabled={busy} onClick={remove}>
           Remove schedule

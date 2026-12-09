@@ -1752,3 +1752,55 @@ legend,
     display: none;
   }
 }
+
+.queue-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.queue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 999px;
+  background: #e3f1ec;
+  color: #1f5a4d;
+  font-size: 12px;
+}
+.queue-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.queue-results {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.queue-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #dfe5e8;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.queue-result:hover:not(:disabled) {
+  background: #f1f6f4;
+}
+.queue-result strong {
+  color: #245b50;
+  font-size: 12px;
+}

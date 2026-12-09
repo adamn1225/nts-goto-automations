@@ -1,4 +1,5 @@
 "use client";
+import type { SchedulerStatus } from "@/lib/schedule-readiness";
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
@@ -49,6 +50,7 @@ type Dashboard = {
   worker?: { at: string; kind?: string };
   connection: { connected: boolean; scopes: string[] };
   writes: boolean;
+  scheduler: SchedulerStatus;
   allowlist: string[];
   oauthConfigured: boolean;
 };
@@ -722,11 +724,28 @@ export default function Home() {
                       Worker {workerActive ? "running" : "stopped"}
                     </Badge>
                   </div>
+                  {(!data.scheduler.enabled || !data.scheduler.writesEnabled) && (
+                    <div className="message warning" role="status">
+                      <div>
+                        <strong>Automatic execution is not ready on this deployment</strong>
+                        <p>
+                          {!data.scheduler.enabled && "The schedule worker is disabled. "}
+                          {data.mode === "live" &&
+                            !data.scheduler.writesEnabled &&
+                            "Live GoTo changes are disabled. "}
+                          A saved time alone does not activate a schedule. Each rule must also be
+                          ON, its queues allowed, and the worker running. Server environment changes
+                          require a restart or Netlify redeployment.
+                        </p>
+                      </div>
+                    </div>
+                  )}
                   <div className="schedule-grid">
                     {data.schedules.map((s) => (
                       <ScheduleCard
                         key={JSON.stringify(s)}
                         schedule={s}
+                        scheduler={data.scheduler}
                         queues={data.queues}
                         busy={busy || data.operator.role === "viewer"}
                         save={(value) =>
@@ -736,7 +755,9 @@ export default function Home() {
                               schedule: value,
                             });
                             setNotice(
-                              "Schedule saved. A running worker is required to execute it." +
+                              (value.enabled
+                                ? "Schedule saved ON. Check the worker heartbeat before testing."
+                                : "Schedule saved OFF. It will not run automatically.") +
                                 (result.notification || ""),
                             );
                           })
