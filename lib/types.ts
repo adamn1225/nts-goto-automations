@@ -4,6 +4,6 @@ export type Member = { userKey: string; name?: string };
 export type Schedule = { id: string; label: string; time: string; days: number[]; queueIds: string[]; enabled: boolean };
 export type Outcome = { userKey: string; status: "pending" | "attempting" | "verified_out" | "still_logged_in" | "uncertain" | "already_out"; detail?: string };
 export type Run = { id: string; queueId: string; queueName: string; createdAt: string; finishedAt?: string; actor: string; mode: Mode; status: "running" | "complete" | "partial" | "interrupted"; outcomes: Outcome[] };
-export type Plan = { id: string; queue: Queue; members: Member[]; mode: Mode; account: string; expiresAt: number };
+export type Plan = { id: string; queue: Queue; members: Member[]; nameWarning?:string; mode: Mode; account: string; expiresAt: number };
 export type Audit = { id: number; at: string; action: string; detail: string; mode: Mode };
 export type Evidence = { conversationSpaceId: string; participantId: string; lineId: string; userKey?: string; name: string; deviceId?: string; ringingAt?: string; connectedAt?: string; delayMs?: number; queueIds: string[]; quality: "complete" | "incomplete"; notes: string[] };

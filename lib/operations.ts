@@ -3,12 +3,14 @@ import { assertWritable, config } from "./config";
 import { audit, get, put, list, lease, release } from "./db";
 import { provider, type QueueProvider } from "./goto";
 import type { Plan, Run } from "./types";
+import {resolveMemberNames} from "./member-names";
 export async function preview(queueId: string, p?: QueueProvider): Promise<Plan> {
     p ||= await provider();
     const queue = (await p.queues()).find(q => q.id === queueId);
     if (!queue)
         throw new Error("Queue not found in the selected account.");
-    const plan: Plan = { id: randomUUID(), queue, members: await p.members(queueId), mode: (await config()).mode, account: (await config()).account, expiresAt: Date.now() + 120000 };
+    const roster=await resolveMemberNames(await p.members(queueId));
+    const plan: Plan = { id: randomUUID(), queue, members: roster.members, nameWarning:roster.warning, mode: (await config()).mode, account: (await config()).account, expiresAt: Date.now() + 120000 };
     (await put("plans", plan.id, plan));
     (await audit("reset.preview", `${queue.name}: ${plan.members.length} users; plan ${plan.id}`));
     return plan;

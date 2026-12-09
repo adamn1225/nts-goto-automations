@@ -1,4 +1,5 @@
 import {settingsChange} from "@/lib/settings-change";
+import {resolveMemberNames} from "@/lib/member-names";
 import {notifyAdministrators,notificationNotice,sameSchedule,scheduleSummary} from "@/lib/notifications";
 import {enqueueManual,type Job} from "@/lib/cloud-scheduler";
 import {netlifyRuntime} from "@/lib/cloud-store";
@@ -24,7 +25,8 @@ export async function GET(request: Request) {
         const requested = new URL(request.url).searchParams.get("queue");
         const selected = queues.find(q => q.id === requested) || queues.find(q => q.extensionNumber === "180") || queues[0];
         const members = selected ? await p.members(selected.id).catch(error => { readError = error instanceof Error ? error.message : "GoTo roster retrieval failed."; return []; }) : [];
-        return Response.json({ mode: c.mode, canManageGoTo:integrationOwner(operator.id), authProvider: authProvider(), operator, queues, selected, members, readError, schedules: (await schedules()), runs: (await runs()).slice(0, 30), jobs:(await list<Job>("jobs")).slice(0,30), audit: (await audits()), evidence: (await list<Evidence[]>("evidence")).flat(), worker: (await get("meta", "worker")), connection, writes: c.writes, allowlist: c.allowlist, oauthConfigured: !!(process.env.GOTO_CLIENT_ID && process.env.GOTO_CLIENT_SECRET && process.env.TOKEN_ENCRYPTION_KEY), timezone: c.timezone }, { headers: { "Cache-Control": "no-store" } });
+        const roster=await resolveMemberNames(members);
+        return Response.json({ mode: c.mode, canManageGoTo:integrationOwner(operator.id), authProvider: authProvider(), operator, queues, selected, members:roster.members, nameWarning:roster.warning, readError, schedules: (await schedules()), runs: (await runs()).slice(0, 30), jobs:(await list<Job>("jobs")).slice(0,30), audit: (await audits()), evidence: (await list<Evidence[]>("evidence")).flat(), worker: (await get("meta", "worker")), connection, writes: c.writes, allowlist: c.allowlist, oauthConfigured: !!(process.env.GOTO_CLIENT_ID && process.env.GOTO_CLIENT_SECRET && process.env.TOKEN_ENCRYPTION_KEY), timezone: c.timezone }, { headers: { "Cache-Control": "no-store" } });
     }
     catch (error) {
         return errorResponse(error);
