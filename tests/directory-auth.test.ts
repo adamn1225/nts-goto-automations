@@ -42,6 +42,20 @@ test("Supabase verifies the user and enabled operator record; viewers cannot mut
     assert.ok(requests.some(u=>u.includes("user_id=eq.test-operator")));
   }finally{globalThis.fetch=original;process.env.AUTH_PROVIDER="local";delete process.env.SUPABASE_URL;delete process.env.SUPABASE_PUBLISHABLE_KEY;}
 });
+test("creating an operator rolls back the auth user if access cannot be granted",async()=>{
+  process.env.SUPABASE_URL="https://example.supabase.co";process.env.SUPABASE_PUBLISHABLE_KEY="p";process.env.SUPABASE_SECRET_KEY="sb_secret_test";
+  const original=globalThis.fetch;const calls:string[]=[];
+  globalThis.fetch=async(input,init)=>{const url=String(input),method=init?.method||"GET";calls.push(`${method} ${url}`);
+    if(url.endsWith("/auth/v1/admin/users")&&method==="POST")return Response.json({id:"11111111-1111-1111-1111-111111111111"});
+    if(url.includes("/rest/v1/app_operators"))return new Response("{}",{status:500});
+    return Response.json({});};
+  try{
+    const {createOperator,validatePassword}=await import("../lib/supabase");
+    assert.throws(()=>validatePassword("short"));
+    await assert.rejects(()=>createOperator("a@example.com","long-enough-password","A","viewer"),/not created/);
+    assert.ok(calls.some(c=>c.startsWith("DELETE")&&c.includes("/auth/v1/admin/users/1111")));
+  }finally{globalThis.fetch=original;delete process.env.SUPABASE_URL;delete process.env.SUPABASE_PUBLISHABLE_KEY;delete process.env.SUPABASE_SECRET_KEY;}
+});
 test("downloaded help explains eligibility, uncertain outcomes, and storage boundaries",()=>{
   const guide=helpMarkdown();assert.ok(guide.includes("permanent queue"));assert.ok(guide.includes("SQLite"));assert.ok(guide.includes("Supabase"));assert.ok(guide.includes("Uncertain"));
 });

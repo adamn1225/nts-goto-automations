@@ -46,6 +46,14 @@ export async function POST(request: Request) {
         put("schedules",schedule.id,schedule);audit("schedule.updated",`${schedule.label}: ${schedule.time} Eastern; ${schedule.enabled ? "enabled" : "disabled"}; days ${schedule.days.join(",")}; queues ${schedule.queueIds.join(",")}`);
         return Response.json(schedule);
       }
+      case "queue-access": {
+        if(typeof b.allowed!=="boolean" || !Array.isArray(b.queueIds) || !b.queueIds.length || b.queueIds.length>500 || b.queueIds.some((x:unknown)=>typeof x!=="string"))throw new Error("Invalid queue selection.");
+        const queues=await provider().queues();
+        const chosen=queues.filter(q=>(b.queueIds as string[]).includes(q.id));
+        for(const q of chosen){if(b.allowed)put("allowed-queues",q.id,{id:q.id,name:q.name,by:operator.id,at:new Date().toISOString()});else remove("allowed-queues",q.id);}
+        audit("queue.access",`${b.allowed?"allowed":"blocked"} ${chosen.length} queue(s): ${chosen.map(q=>`${q.name} (${q.extensionNumber})`).join(", ")}`.slice(0,1500));
+        return Response.json({changed:chosen.length});
+      }
       case "schedule-delete": {const id=text("id");remove("schedules",id);audit("schedule.deleted",id);return Response.json({ok:true});}
       case "demo-restore": {
         if(config().mode!=="demo")throw new Error("Demo action only.");

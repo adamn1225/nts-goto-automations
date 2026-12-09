@@ -63,6 +63,10 @@ test("live authorization and writes fail closed; same-origin is required",async(
   assert.equal(await authorized(new Request("http://localhost:3000/api/control")),false);assert.throws(()=>assertWritable("q"));
   process.env.GOTO_ENABLE_WRITES="true";process.env.GOTO_ALLOWED_QUEUE_IDS="q";
   assert.doesNotThrow(()=>assertWritable("q"));assert.throws(()=>assertWritable("other"));
+  process.env.GOTO_ALLOWED_QUEUE_IDS="*";assert.doesNotThrow(()=>assertWritable("other"));
+  process.env.GOTO_ALLOWED_QUEUE_IDS="";assert.throws(()=>assertWritable("ui-queue"));
+  const {put,remove}=await import("../lib/db");put("allowed-queues","ui-queue",{id:"ui-queue"});
+  assert.doesNotThrow(()=>assertWritable("ui-queue"));remove("allowed-queues","ui-queue");assert.throws(()=>assertWritable("ui-queue"));
   process.env.GOTO_MODE="demo";process.env.GOTO_ACCOUNT_KEY="";
   await assert.rejects(()=>guard(new Request("http://localhost:3000/api/control",{headers:{Origin:"https://example.com"}}),true));
 });

@@ -40,3 +40,67 @@ export async function supabaseSignOut(encryptedCookie:string|undefined){
   if(!encryptedCookie)return;
   try{const {access}=decrypt<{access:string}>(encryptedCookie);await request("/auth/v1/logout?scope=local",access,{method:"POST"});}catch{/* Local cookie is still cleared when the provider is unavailable. */}
 }
+
+// Server-only admin operations. The secret key never reaches the browser and is used only here.
+function adminKey(){
+  const key=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if(!key)throw new Error("Account management needs SUPABASE_SECRET_KEY set on the server.");
+  return key;
+}
+async function adminRequest(path:string,init:RequestInit={}){
+  const c=settings(),key=adminKey();
+  return fetch(c.url+path,{...init,headers:{apikey:key,...(key.startsWith("sb_secret_") ? {} : {Authorization:`Bearer ${key}`}),"Content-Type":"application/json",Prefer:"return=representation",...(init.headers||{})},signal:AbortSignal.timeout(10_000),redirect:"error",cache:"no-store"});
+}
+export type OperatorRecord={id:string;email:string;name:string;role:"administrator"|"viewer";enabled:boolean};
+export function validatePassword(password:unknown){
+  if(typeof password!=="string"||password.length<12||password.length>128)throw new Error("Password must be 12 to 128 characters.");
+  return password;
+}
+async function failure(response:Response,fallback:string){
+  const detail=await response.json().catch(()=>({}));
+  const message=String(detail.msg||detail.message||detail.error_description||"");
+  return new Error(/already|registered|exists/i.test(message) ? "An account with that email already exists." : fallback);
+}
+export async function listOperators():Promise<OperatorRecord[]>{
+  const [rows,users]=await Promise.all([adminRequest("/rest/v1/app_operators?select=user_id,display_name,role,enabled&order=created_at.asc"),adminRequest("/auth/v1/admin/users?per_page=200")]);
+  if(!rows.ok||!users.ok)throw new Error("Could not load accounts from Supabase.");
+  const emails=new Map<string,string>(((await users.json()).users||[]).map((u:{id:string;email?:string})=>[u.id,u.email||""]));
+  return (await rows.json()).map((r:{user_id:string;display_name:string;role:"administrator"|"viewer";enabled:boolean})=>({id:r.user_id,email:emails.get(r.user_id)||"",name:r.display_name,role:r.role,enabled:r.enabled}));
+}
+export async function createOperator(email:string,password:string,name:string,role:string){
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)throw new Error("Enter a valid email address.");
+  if(!["administrator","viewer"].includes(role))throw new Error("Choose a role.");
+  if(!name||name.length>100)throw new Error("Enter a display name (up to 100 characters).");
+  validatePassword(password);
+  const created=await adminRequest("/auth/v1/admin/users",{method:"POST",body:JSON.stringify({email,password,email_confirm:true})});
+  if(!created.ok)throw await failure(created,"Could not create the account.");
+  const user=await created.json();
+  const access=await adminRequest("/rest/v1/app_operators",{method:"POST",body:JSON.stringify({user_id:user.id,display_name:name,role,enabled:true})});
+  if(!access.ok){await adminRequest(`/auth/v1/admin/users/${user.id}`,{method:"DELETE"});throw new Error("Could not grant application access; the account was not created.");}
+  return user.id as string;
+}
+export async function updateOperator(userId:string,patch:{role?:string;enabled?:boolean;name?:string}){
+  const body:Record<string,unknown>={};
+  if(patch.role!==undefined){if(!["administrator","viewer"].includes(patch.role))throw new Error("Choose a role.");body.role=patch.role;}
+  if(patch.enabled!==undefined)body.enabled=patch.enabled;
+  if(patch.name!==undefined){if(!patch.name||patch.name.length>100)throw new Error("Enter a display name (up to 100 characters).");body.display_name=patch.name;}
+  const r=await adminRequest(`/rest/v1/app_operators?user_id=eq.${encodeURIComponent(userId)}`,{method:"PATCH",body:JSON.stringify(body)});
+  if(!r.ok)throw new Error("Could not update the account.");
+}
+export async function setOperatorPassword(userId:string,password:string){
+  validatePassword(password);
+  const r=await adminRequest(`/auth/v1/admin/users/${encodeURIComponent(userId)}`,{method:"PUT",body:JSON.stringify({password})});
+  if(!r.ok)throw await failure(r,"Could not set the password.");
+}
+export async function changeOwnPassword(encryptedCookie:string|undefined,current:string,next:string){
+  validatePassword(next);
+  if(!encryptedCookie)throw new Error("AUTH_REQUIRED");
+  const {access}=decrypt<{access:string}>(encryptedCookie);
+  const me=await request("/auth/v1/user",access);
+  if(!me.ok)throw new Error("AUTH_REQUIRED");
+  const {email}=await me.json();
+  const check=await request("/auth/v1/token?grant_type=password",undefined,{method:"POST",body:JSON.stringify({email,password:current})});
+  if(!check.ok)throw new Error("Current password is incorrect.");
+  const r=await request("/auth/v1/user",access,{method:"PUT",body:JSON.stringify({password:next})});
+  if(!r.ok)throw await failure(r,"Could not change the password.");
+}
