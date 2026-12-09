@@ -22,11 +22,11 @@ Open **http://localhost:3000**. The default workspace is **demo**: membership ch
 - **Users** lists account users including admins and users with no observed queue login. Search names, emails, extensions, and exact keys; incomplete account/role/roster coverage is explicit.
 - **All available queues** shows the complete returned queue inventory with search, UUIDs, extensions, queue type, write status, and access to each roster.
 - Searchable **Help & support** with a downloadable operator guide. Canonical content is in `lib/help.ts`, served by `/api/help`.
-- Optional Supabase email/password sign-in, enabled operator records, administrator/viewer roles, and an RLS migration. Follow [new-project setup](docs/SUPABASE-SETUP.md). No cloud project is provisioned yet; operational SQLite data remains local.
+- Optional Supabase email/password sign-in, enabled operator records, administrator/viewer roles, and an RLS migration. Follow [new-project setup](docs/SUPABASE-SETUP.md). Production uses Supabase operational storage and a shared GoTo connection. See [Netlify operations](docs/NETLIFY-OPERATIONS.md).
 
 - Paginated GoTo queue discovery and roster retrieval, queue login/logout, and post-request membership verification.
 - A manual reset previews a roster, expires after two minutes, requires `RESET <extension>`, and can execute only once. New arrivals outside that snapshot are not removed.
-- Persistent SQLite schedules, per-user outcomes, audit records, queue locks shared across processes, and worker heartbeat.
+- Persistent Supabase operational storage on Netlify, with SQLite retained for local development. Schedules, per-user outcomes, audit records, atomic queue locks and occurrence claims survive function restarts.
 - A separate worker executes due schedules without a browser. Matching queue/time/date occurrences are deduplicated across schedules and worker processes. Rejoining brokers remain logged in until a later configured reset.
 - Server-side OAuth authorization-code flow, encrypted token storage, refresh serialization, signed admin sessions, same-origin mutation checks, and a queue ID allowlist for live writes.
 - Completed call report import and optional API retrieval, participant ringing-to-connected observations, explicit incomplete-data notes, and JSON export. **This is not an auto-answer detector or a misconduct finding.**
@@ -34,7 +34,9 @@ Open **http://localhost:3000**. The default workspace is **demo**: membership ch
 
 ## Connect the test queue
 
-1. Copy `.env.example` to `.env.local` and keep its permissions private (`chmod 600 .env.local`). Set `GOTO_MODE=live`, the correct numeric-string `GOTO_ACCOUNT_KEY`, and the OAuth client ID/secret. Keep writes and the worker disabled initially.
+For Supabase sign-in, `GOTO_INTEGRATION_OWNER_IDS` must contain the designated owner’s Auth UUID. Only that enabled administrator can connect or replace the shared GoTo authorization; colleagues use the shared grant. New grants are validated before replacing saved tokens.
+
+1. Copy `.env.example` to `.env.local` and keep its permissions private (`chmod 600 .env.local`). Set `GOTO_MODE=live`, the OAuth client ID/secret, and `STORAGE_BACKEND=sqlite` for local development. The account key is discovered after authorization; `GOTO_ACCOUNT_KEY` is an optional numeric-string override. Keep writes and the worker disabled initially.
 2. Set a unique `ADMIN_PASSWORD` of at least 16 characters, a random `SESSION_SECRET` of at least 32 characters, and a `TOKEN_ENCRYPTION_KEY` containing 32 random bytes as 64 hex characters. Generate independent values locally with `node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))'`; never commit or paste secrets into a shared chat.
 3. Register the exact callback `${APP_URL}/api/oauth/callback` in GoTo. Default local address: `http://localhost:3000/api/oauth/callback`. If your GoTo client requires HTTPS, use an approved HTTPS host and set `APP_URL` to that exact origin. Visit the matching app URL; same-origin checks intentionally reject other origins.
 4. Restart the app, sign in, and use **Connection → Connect GoTo administrator**. Queue operations require an admin/super admin with `voice-admin.v1.read` and `voice-admin.v1.write`. Scope grants do not create admin privileges. Optional report retrieval requires `cr.v1.read`; append it to `GOTO_SCOPES` and reconnect when needed.
@@ -48,6 +50,8 @@ For individual operator accounts, follow [Supabase setup](docs/SUPABASE-SETUP.md
 For the user directory, grant **`identity:`** and **`users.v1.lines.read`** in the GoTo client and `GOTO_SCOPES`, then reconnect. The Admin API supplies account names/roles with offset pagination; the Connect Users API supplies line mappings with marker pagination. If Admin access fails, the app can fall back to Connect users with admin status unknown and full account coverage unconfirmed. Queue rosters establish current login, not permanent eligibility.
 
 ## Run schedules
+
+On Netlify, use the scheduled/background functions described in [Netlify operations](docs/NETLIFY-OPERATIONS.md). The following terminal worker is for an always-on local host; do not run it against production alongside the Netlify scheduler.
 
 Save and enable a schedule in the UI. Set `QUEUE_WORKER_ENABLED=true` in `.env.local`, then run a separate WSL terminal:
 
@@ -64,7 +68,7 @@ The reset snapshots the roster at its due time and issues logouts serially. Writ
 
 ## Storage and checks
 
-`data/queue-ops.sqlite` and its WAL files are local durable state, ignored by Git. OAuth tokens are encrypted using the configured key. Loss of that key requires reconnecting GoTo. Back up the database securely using SQLite's backup facility; do not copy a live main database without its WAL. Runtime data is partitioned by mode and account. This is a single-host application, not a distributed/serverless deployment.
+`data/queue-ops.sqlite` and its WAL files are local durable state, ignored by Git. OAuth tokens are encrypted using the configured key. Loss of that key requires reconnecting GoTo. Back up the database securely using SQLite's backup facility; do not copy a live main database without its WAL. Runtime data is partitioned by mode and account. This paragraph applies to `STORAGE_BACKEND=sqlite` only. Netlify requires `STORAGE_BACKEND=supabase`; see [cloud deployment, migration, owner access and scheduling](docs/NETLIFY-OPERATIONS.md).
 
 ```bash
 npm test

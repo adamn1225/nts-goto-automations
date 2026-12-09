@@ -1,57 +1,16 @@
-import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, chmodSync } from "node:fs";
-import { resolve } from "node:path";
-import { randomUUID } from "node:crypto";
-import { config } from "./config";
-import type { Audit, Schedule } from "./types";
-
-let connection: DatabaseSync | undefined;
-export function db() {
-  if (connection) return connection;
-  const directory = resolve(/* turbopackIgnore: true */ process.env.DATA_DIR || "data");
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const path = resolve(directory, "queue-ops.sqlite");
-  connection = new DatabaseSync(path);
-  chmodSync(path, 0o600);
-  connection.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-    CREATE TABLE IF NOT EXISTS records (bucket TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(bucket,id));
-    CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, mode TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, account TEXT NOT NULL DEFAULT '');
-    CREATE TABLE IF NOT EXISTS leases (id TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS occurrences (id TEXT PRIMARY KEY, at TEXT NOT NULL);`);
-  if (!(connection.prepare("PRAGMA table_info(audit)").all() as {name:string}[]).some(c=>c.name==="account")) connection.exec("ALTER TABLE audit ADD COLUMN account TEXT NOT NULL DEFAULT ''");
-  return connection;
-}
-export function bucket(name: string) { const c = config(); return ["oauth","token-refresh"].includes(name) ? `${c.mode}:connection:${process.env.GOTO_CLIENT_ID||""}:${name}` : `${c.mode}:${c.account}:${name}`; }
-export function get<T>(name: string, id: string): T | undefined {
-  const row = db().prepare("SELECT value FROM records WHERE bucket=? AND id=?").get(bucket(name), id) as { value: string } | undefined;
-  return row ? JSON.parse(row.value) as T : undefined;
-}
-export function put(name: string, id: string, value: unknown) {
-  db().prepare("INSERT INTO records VALUES (?,?,?) ON CONFLICT(bucket,id) DO UPDATE SET value=excluded.value").run(bucket(name), id, JSON.stringify(value));
-}
-export function remove(name: string, id: string) { db().prepare("DELETE FROM records WHERE bucket=? AND id=?").run(bucket(name), id); }
-export function list<T>(name: string): T[] {
-  return (db().prepare("SELECT value FROM records WHERE bucket=? ORDER BY rowid DESC LIMIT 500").all(bucket(name)) as { value: string }[]).map(r => JSON.parse(r.value) as T);
-}
-export function audit(action: string, detail: string) {
-  db().prepare("INSERT INTO audit(at,mode,action,detail,account) VALUES(?,?,?,?,?)").run(new Date().toISOString(), config().mode, action, detail, config().account);
-}
-export function audits(): Audit[] { return db().prepare("SELECT * FROM audit WHERE mode=? AND account=? ORDER BY id DESC LIMIT 100").all(config().mode,config().account) as Audit[]; }
-export function lease(id: string, ttl = 180_000): string | undefined {
-  const owner = randomUUID();
-  const result = db().prepare(`INSERT INTO leases VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE leases.expires < ?`).run(bucket(id), owner, Date.now() + ttl, Date.now());
-  return result.changes ? owner : undefined;
-}
-export function release(id: string, owner: string) { db().prepare("DELETE FROM leases WHERE id=? AND owner=?").run(bucket(id), owner); }
-export function claimOccurrence(id: string) {
-  return !!db().prepare("INSERT OR IGNORE INTO occurrences VALUES(?,?)").run(bucket(id), new Date().toISOString()).changes;
-}
-export function schedules(): Schedule[] {
-  if (!get("meta", "initialized")) {
-    for (const [id, label, time] of [["close", "End of day reset", "17:00"], ["late", "Late shift reset", "20:00"]]) {
-      put("schedules", id, { id, label, time, days: [1,2,3,4,5], queueIds: config().mode === "demo" ? ["demo-test-180"] : [], enabled: false });
-    }
-    put("meta", "initialized", true);
-  }
-  return list<Schedule>("schedules").sort((a,b) => a.time.localeCompare(b.time));
-}
+import {randomUUID} from "node:crypto";
+import {cloud,cloudEnabled} from "./cloud-store";
+import {accountState} from "./account";
+import type {Audit,Schedule} from "./types";
+export async function db(){return (await import("./db-local")).db();}
+export async function bucket(name:string){const mode=process.env.GOTO_MODE==="live"?"live":"demo";if(["oauth","token-refresh","connection"].includes(name))return `${mode}:connection:${process.env.GOTO_CLIENT_ID||""}:${name}`;const account=process.env.GOTO_ACCOUNT_KEY||(mode==="live"?(await accountState()).selected:"");return `${mode}:${account}:${name}`;}
+export async function get<T>(name:string,id:string):Promise<T|undefined>{const b=await bucket(name);if(cloudEnabled()){const rows=await cloud<{value:T}[]>(`ops_records?${new URLSearchParams({bucket:`eq.${b}`,id:`eq.${id}`,select:"value"})}`);return rows[0]?.value;}const row=(await db()).prepare("SELECT value FROM records WHERE bucket=? AND id=?").get(b,id) as {value:string}|undefined;return row?JSON.parse(row.value):undefined;}
+export async function put(name:string,id:string,value:unknown){const b=await bucket(name);if(cloudEnabled()){await cloud("ops_records?on_conflict=bucket,id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({bucket:b,id,value})});return;}(await db()).prepare("INSERT INTO records VALUES(?,?,?) ON CONFLICT(bucket,id) DO UPDATE SET value=excluded.value").run(b,id,JSON.stringify(value));}
+export async function remove(name:string,id:string){const b=await bucket(name);if(cloudEnabled()){await cloud(`ops_records?${new URLSearchParams({bucket:`eq.${b}`,id:`eq.${id}`})}`,{method:"DELETE"});return;}(await db()).prepare("DELETE FROM records WHERE bucket=? AND id=?").run(b,id);}
+export async function list<T>(name:string):Promise<T[]>{const b=await bucket(name);if(cloudEnabled())return (await cloud<{value:T}[]>(`ops_records?${new URLSearchParams({bucket:`eq.${b}`,select:"value",order:"created_at.desc",limit:"500"})}`)).map(r=>r.value);return ((await db()).prepare("SELECT value FROM records WHERE bucket=? ORDER BY rowid DESC LIMIT 500").all(b) as {value:string}[]).map(r=>JSON.parse(r.value));}
+export async function audit(action:string,detail:string){const mode=process.env.GOTO_MODE==="live"?"live":"demo",account=process.env.GOTO_ACCOUNT_KEY||(mode==="live"?(await accountState()).selected:"");const at=new Date().toISOString();if(cloudEnabled()){await cloud("ops_audit",{method:"POST",body:JSON.stringify({at,mode,account,action,detail})});return;}(await db()).prepare("INSERT INTO audit(at,mode,action,detail,account) VALUES(?,?,?,?,?)").run(at,mode,action,detail,account);}
+export async function audits():Promise<Audit[]>{const mode=process.env.GOTO_MODE==="live"?"live":"demo",account=process.env.GOTO_ACCOUNT_KEY||(mode==="live"?(await accountState()).selected:"");if(cloudEnabled()){const recent=await cloud<Audit[]>(`ops_audit?${new URLSearchParams({mode:`eq.${mode}`,account:`eq.${account}`,order:"id.desc",limit:"100"})}`);return [...recent,...await list<Audit>("legacy-audit")].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,100);}return (await db()).prepare("SELECT * FROM audit WHERE mode=? AND account=? ORDER BY id DESC LIMIT 100").all(mode,account) as Audit[];}
+export async function lease(id:string,ttl=180000):Promise<string|undefined>{const owner=randomUUID(),key=await bucket(id);if(cloudEnabled())return await cloud<boolean>("rpc/ops_claim_lease",{method:"POST",body:JSON.stringify({p_id:key,p_owner:owner,p_ttl:ttl})})?owner:undefined;const result=(await db()).prepare("INSERT INTO leases VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE leases.expires < ?").run(key,owner,Date.now()+ttl,Date.now());return result.changes?owner:undefined;}
+export async function release(id:string,owner:string){const key=await bucket(id);if(cloudEnabled()){await cloud("rpc/ops_release_lease",{method:"POST",body:JSON.stringify({p_id:key,p_owner:owner})});return;}(await db()).prepare("DELETE FROM leases WHERE id=? AND owner=?").run(key,owner);}
+export async function claimOccurrence(id:string){const key=await bucket(id);if(cloudEnabled())return cloud<boolean>("rpc/ops_claim_occurrence",{method:"POST",body:JSON.stringify({p_id:key})});return !!(await db()).prepare("INSERT OR IGNORE INTO occurrences VALUES(?,?)").run(key,new Date().toISOString()).changes;}
+export async function schedules():Promise<Schedule[]>{if(!cloudEnabled()&&!await get("meta","initialized")){for(const[id,label,time]of [["close","End of day reset","17:00"],["late","Late shift reset","20:00"]])await put("schedules",id,{id,label,time,days:[1,2,3,4,5],queueIds:process.env.GOTO_MODE!=="live"?["demo-test-180"]:[],enabled:false});await put("meta","initialized",true);}return (await list<Schedule>("schedules")).sort((a,b)=>a.time.localeCompare(b.time));}

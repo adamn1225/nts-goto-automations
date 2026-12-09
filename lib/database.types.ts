@@ -39,12 +39,114 @@ export type Database = {
         }
         Relationships: []
       }
+      ops_audit: {
+        Row: {
+          account: string
+          action: string
+          at: string
+          detail: string
+          id: number
+          mode: string
+        }
+        ComputedFields: never
+        Insert: {
+          account: string
+          action: string
+          at: string
+          detail: string
+          id?: number
+          mode: string
+        }
+        Update: {
+          account?: string
+          action?: string
+          at?: string
+          detail?: string
+          id?: number
+          mode?: string
+        }
+        Relationships: []
+      }
+      ops_leases: {
+        Row: {
+          expires: string
+          id: string
+          owner: string
+        }
+        ComputedFields: never
+        Insert: {
+          expires: string
+          id: string
+          owner: string
+        }
+        Update: {
+          expires?: string
+          id?: string
+          owner?: string
+        }
+        Relationships: []
+      }
+      ops_occurrences: {
+        Row: {
+          at: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          at?: string
+          id: string
+        }
+        Update: {
+          at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      ops_records: {
+        Row: {
+          bucket: string
+          created_at: string
+          id: string
+          value: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          bucket: string
+          created_at?: string
+          id: string
+          value: NonNullable<Json>
+        }
+        Update: {
+          bucket?: string
+          created_at?: string
+          id?: string
+          value?: NonNullable<Json>
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      ops_claim_lease: {
+        Args: { p_id: string; p_owner: string; p_ttl: number }
+        Returns: boolean
+      }
+      ops_claim_occurrence: { Args: { p_id: string }; Returns: boolean }
+      ops_enqueue: {
+        Args: {
+          p_bucket: string
+          p_id: string
+          p_job_id: string
+          p_value: Json
+        }
+        Returns: boolean
+      }
+      ops_release_lease: {
+        Args: { p_id: string; p_owner: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

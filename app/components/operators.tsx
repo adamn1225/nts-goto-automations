@@ -27,13 +27,13 @@ export function AccountSettings({ email }: { email: string }) {
 }
 
 export function OperatorAdmin({ meId }: { meId: string }) {
-  const [rows, setRows] = useState<OperatorRecord[]>([]), [err, setErr] = useState(""), [msg, setMsg] = useState("");
+  const [rows, setRows] = useState<(OperatorRecord&{protected?:boolean})[]>([]), [err, setErr] = useState(""), [msg, setMsg] = useState("");
   const [f, setF] = useState({ email: "", name: "", role: "viewer", password: "" });
   async function load() {
     const r = await fetch("/api/operators", { cache: "no-store" }), d = await r.json();
     if (!r.ok) setErr(d.error || "Could not load accounts."); else setRows(d.operators);
   }
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { const timer=setTimeout(() => void load(),0); return () => clearTimeout(timer); }, []);
   async function run(payload: unknown, ok: string) {
     setErr(""); setMsg("");
     try { await send("/api/operators", payload); setMsg(ok); await load(); } catch (x) { setErr((x as Error).message); }
@@ -47,10 +47,10 @@ export function OperatorAdmin({ meId }: { meId: string }) {
     {err && <p className="padded error">{err}</p>}{msg && <p className="padded">{msg}</p>}
     <div className="table-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>
       {rows.map(o => <tr key={o.id}><td><strong>{o.name || "—"}</strong></td><td>{o.email}</td>
-        <td><select value={o.role} disabled={o.id === meId} onChange={e => void run({ action: "update", userId: o.id, role: e.target.value }, "Role updated.")}><option value="administrator">Administrator</option><option value="viewer">Viewer</option></select></td>
+        <td><select value={o.role} disabled={o.id === meId||o.protected} onChange={e => void run({ action: "update", userId: o.id, role: e.target.value }, "Role updated.")}><option value="administrator">Administrator</option><option value="viewer">Viewer</option></select></td>
         <td><span className={`badge ${o.enabled ? "green" : "neutral"}`}>{o.enabled ? "Enabled" : "Disabled"}</span></td>
-        <td>{o.id !== meId && <button className="text-button" onClick={() => void run({ action: "update", userId: o.id, enabled: !o.enabled }, o.enabled ? "Account disabled." : "Account enabled.")}>{o.enabled ? "Disable" : "Enable"}</button>}{" "}
-          <button className="text-button" onClick={() => { const p = window.prompt(`New password for ${o.email} (12+ characters):`); if (p) void run({ action: "reset-password", userId: o.id, password: p }, "Password reset."); }}>Reset password</button></td></tr>)}
+        <td>{o.id !== meId && !o.protected && <button className="text-button" onClick={() => void run({ action: "update", userId: o.id, enabled: !o.enabled }, o.enabled ? "Account disabled." : "Account enabled.")}>{o.enabled ? "Disable" : "Enable"}</button>}{" "}
+          <button disabled={o.protected} title={o.protected?"Managed by the integration owner":undefined} className="text-button" onClick={() => { const p = window.prompt(`New password for ${o.email} (12+ characters):`); if (p) void run({ action: "reset-password", userId: o.id, password: p }, "Password reset."); }}>Reset password</button></td></tr>)}
     </tbody></table></div>
     <form className="padded" onSubmit={create} style={{ display: "grid", gap: 12, maxWidth: 460 }}>
       <h3>Add an account</h3>

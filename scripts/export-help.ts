@@ -6,4 +6,6 @@ const directory=resolve(process.argv[2]);mkdirSync(directory,{recursive:true});
 writeFileSync(join(directory,"NTS-Queue-Operations-User-Guide.md"),helpMarkdown());
 copyFileSync("docs/SUPABASE-SETUP.md",join(directory,"Supabase-Setup.md"));
 copyFileSync("supabase/migrations/202612080001_operator_access.sql",join(directory,"Supabase-Operator-Access.sql"));
+copyFileSync("docs/NETLIFY-OPERATIONS.md",join(directory,"Netlify-Operations.md"));
+copyFileSync("supabase/migrations/202612090001_operational_storage.sql",join(directory,"Supabase-Operational-Storage.sql"));
 console.log("Exported user guide, Supabase setup guide, and operator access migration.");

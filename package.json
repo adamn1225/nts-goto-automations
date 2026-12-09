@@ -16,9 +16,14 @@
     "db:push": "supabase db push --remote",
     "db:types": "supabase gen types typescript --remote --schema public > lib/database.types.ts.tmp && mv lib/database.types.ts.tmp lib/database.types.ts || (rm -f lib/database.types.ts.tmp; exit 1)",
     "db:types:local": "supabase gen types typescript --local --schema public > lib/database.types.ts.tmp && mv lib/database.types.ts.tmp lib/database.types.ts || (rm -f lib/database.types.ts.tmp; exit 1)",
-    "create-admin": "tsx scripts/create-admin.ts"
+    "create-admin": "tsx scripts/create-admin.ts",
+    "storage:migrate:dry": "tsx scripts/migrate-storage.ts",
+    "storage:migrate": "tsx scripts/migrate-storage.ts --apply",
+    "storage:verify": "tsx scripts/verify-cloud.ts",
+    "deploy:verify": "tsx scripts/verify-deployment.ts"
   },
   "dependencies": {
+    "dotenv": "^18.0.10",
     "lossless-json": "^4.3.4",
     "next": "16.5.1",
     "react": "19.3.1",

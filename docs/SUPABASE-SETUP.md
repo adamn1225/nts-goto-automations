@@ -1,6 +1,6 @@
 # New Supabase project setup
 
-Supabase operator sign-in and a protected operator-access table are prepared. **No cloud project has been created, no migration has been applied remotely, and no Supabase credentials are configured.** The local demo continues to work until setup is complete.
+Production uses Supabase Auth and operational storage. The existing project is `nts-goto-automations`. Apply both migrations when setting up another environment. See [Netlify operations](NETLIFY-OPERATIONS.md) for the shared GoTo connection, migration and cloud scheduler.
 
 ## What goes where
 
@@ -9,9 +9,9 @@ Supabase operator sign-in and a protected operator-access table are prepared. **
 | Application email/password accounts | Supabase Auth, after setup |
 | Operator access and administrator/viewer role | Supabase Postgres `public.app_operators` |
 | GoTo users, admin-role evidence, extensions, queues, current queue logins | Read from GoTo APIs on demand |
-| Schedules, encrypted GoTo OAuth tokens, reset history, audit, worker locks and occurrence claims | Existing local SQLite database |
+| Schedules, encrypted GoTo OAuth tokens, reset history, audit, worker locks and occurrence claims | Server-only Supabase operational tables on Netlify; SQLite for local development |
 
-Operational data has **not** been migrated to Supabase. The web app and worker must share the same durable host and SQLite file. A future database migration must preserve atomic locking and occurrence claims; configuring Supabase Auth alone does not make the worker distributed or serverless.
+The operational migration adds atomic leases, occurrence claims and job enqueueing. Operational tables/RPCs are inaccessible to public/browser credentials. Only server code uses the Supabase secret key.
 
 ## Provision and grant access
 
@@ -26,7 +26,7 @@ insert into public.app_operators (user_id, display_name, role, enabled)
 values ('REPLACE_WITH_AUTH_USER_UUID', 'Operator name', 'administrator', true);
 ```
 
-Use `viewer` for read-only dashboards, directory, and help access. Mutations, schedule changes, report imports, administrator support actions, and GoTo connection management require `administrator`. These application roles do not alter GoTo roles or a broker's queue eligibility.
+Use `viewer` for read-only dashboards, directory, and help access. Mutations, schedule changes, report imports, administrator support actions, require `administrator`; GoTo connection management additionally requires the designated integration owner. These application roles do not alter GoTo roles or a broker's queue eligibility.
 
 ## Configure the server
 
@@ -54,7 +54,7 @@ The sign-in screen switches to email/password. Every protected request validates
 - Authenticated clients cannot insert/update/delete operator rows or promote themselves. Never supply an administrative database key to browser code.
 - Logout clears the app cookie; expiry requires sign-in again. Verify outage handling and the organization's account-recovery procedure.
 
-Automated tests mock the Supabase HTTP boundary and verify user lookup, enabled access, viewer restrictions, and revoked access. The SQL migration, hosted Auth behavior, and RLS policies have **not** been tested against a real Supabase project yet.
+Automated tests mock the Supabase HTTP boundary and verify user lookup, enabled access, viewer restrictions, and revoked access. Hosted operational checks verify atomic locks, job deduplication and public access denial. Verify actual sign-in and operator access for each environment.
 
 References: [password authentication](https://supabase.com/docs/guides/auth/passwords), [row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security), [API keys](https://supabase.com/docs/guides/api/api-keys).
 
@@ -72,4 +72,4 @@ npm run db:types         # regenerate lib/database.types.ts from the linked proj
 
 Create a new migration with `npm run db:new -- add_something`, edit the generated SQL file, preview with `db:push:dry`, apply with `db:push`, then run `db:types` and commit the result. `npm run db:types:local` generates from a local Supabase stack (`supabase start`, requires Docker). A failed generation leaves the existing types file untouched.
 
-Netlify does not run migrations: apply them from a trusted machine or CI before deploying. Netlify needs only the runtime variables (`AUTH_PROVIDER`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, etc.), never the CLI access token or database password. Remember the SQLite worker caveat above: Netlify's serverless runtime is not a durable host for it.
+Netlify does not run migrations: apply them from a trusted machine or CI before deploying. Netlify needs only the runtime variables (`AUTH_PROVIDER`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, etc.), never the CLI access token or database password. Set `STORAGE_BACKEND=supabase` on Netlify and apply `202612090001_operational_storage.sql` before deploying the cloud-compatible code.
