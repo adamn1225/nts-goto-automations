@@ -15,7 +15,8 @@
     "db:push:dry": "supabase db push --remote --dry-run",
     "db:push": "supabase db push --remote",
     "db:types": "supabase gen types typescript --remote --schema public > lib/database.types.ts.tmp && mv lib/database.types.ts.tmp lib/database.types.ts || (rm -f lib/database.types.ts.tmp; exit 1)",
-    "db:types:local": "supabase gen types typescript --local --schema public > lib/database.types.ts.tmp && mv lib/database.types.ts.tmp lib/database.types.ts || (rm -f lib/database.types.ts.tmp; exit 1)"
+    "db:types:local": "supabase gen types typescript --local --schema public > lib/database.types.ts.tmp && mv lib/database.types.ts.tmp lib/database.types.ts || (rm -f lib/database.types.ts.tmp; exit 1)",
+    "create-admin": "tsx scripts/create-admin.ts"
   },
   "dependencies": {
     "lossless-json": "^4.3.4",
