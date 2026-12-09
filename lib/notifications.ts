@@ -1,3 +1,4 @@
+import {actionFingerprint,queueAction,queueActionLabels} from "./queue-actions";
 import {audit} from "./db";
 import {config} from "./config";
 import {listOperators,type Operator} from "./supabase";
@@ -5,9 +6,9 @@ import {emailBody,sendEmail,type MailResult} from "./mail";
 import type {Queue,Schedule} from "./types";
 export function scheduleSummary(s:Schedule,queues:Queue[]){
  const days=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
- return `${s.label}\nStatus: ${s.enabled?"Enabled":"Disabled"}\nTime: ${s.time} America/New_York\nDays: ${[...s.days].sort().map(d=>days[d]).join(", ")}\nQueues: ${s.queueIds.map(id=>{const q=queues.find(q=>q.id===id);return q?`${q.name} (ext ${q.extensionNumber})`:id;}).join(", ")||"None"}`;
+ return `${s.label}\nAction: ${queueActionLabels[queueAction(s)]}\nTarget agents: ${(s.userKeys||[]).join(", ")||"Current roster"}\nExcluded agents: ${(s.excludedUserKeys||[]).join(", ")||"None"}\nDate: ${s.date||"Weekly recurrence"}\nStatus: ${s.enabled?"Enabled":"Disabled"}\nTime: ${s.time} America/New_York\nDays: ${[...s.days].sort().map(d=>days[d]).join(", ")}\nQueues: ${s.queueIds.map(id=>{const q=queues.find(q=>q.id===id);return q?`${q.name} (ext ${q.extensionNumber})`:id;}).join(", ")||"None"}`;
 }
-export function sameSchedule(a:Schedule|undefined,b:Schedule){return !!a&&a.label===b.label&&a.enabled===b.enabled&&a.time===b.time&&[...a.days].sort().join() === [...b.days].sort().join()&&[...a.queueIds].sort().join() === [...b.queueIds].sort().join();}
+export function sameSchedule(a:Schedule|undefined,b:Schedule){return !!a&&actionFingerprint(a)===actionFingerprint(b)&&a.date===b.date&&a.label===b.label&&a.enabled===b.enabled&&a.time===b.time&&[...a.days].sort().join() === [...b.days].sort().join()&&[...a.queueIds].sort().join() === [...b.queueIds].sort().join();}
 export async function notifyAdministrators(title:string,detail:string,actor:Operator):Promise<MailResult|undefined>{
  try{
   const c=await config();if(c.mode!=="live")return;

@@ -9,4 +9,5 @@ copyFileSync("supabase/migrations/202612080001_operator_access.sql",join(directo
 copyFileSync("docs/NETLIFY-OPERATIONS.md",join(directory,"Netlify-Operations.md"));
 copyFileSync("supabase/migrations/202612090001_operational_storage.sql",join(directory,"Supabase-Operational-Storage.sql"));
 copyFileSync("docs/EMAIL-AND-LOGIN.md",join(directory,"Email-and-Login.md"));
+copyFileSync("docs/QUEUE-CONTROLS.md",join(directory,"Queue-Controls.md"));
 console.log("Exported user guide, Supabase setup guide, and operator access migration.");

@@ -1,18 +1,22 @@
+import {queueAction,queueActionLabels,validateQueueActionOptions,type QueueActionOptions} from "./queue-actions";
 import { randomUUID } from "node:crypto";
 import { assertWritable, config } from "./config";
 import { audit, get, put, list, lease, release } from "./db";
 import { provider, type QueueProvider } from "./goto";
 import type { Plan, Run } from "./types";
 import {resolveMemberNames} from "./member-names";
-export async function preview(queueId: string, p?: QueueProvider): Promise<Plan> {
+export async function preview(queueId: string, p?: QueueProvider,options:QueueActionOptions={}): Promise<Plan> {
     p ||= await provider();
     const queue = (await p.queues()).find(q => q.id === queueId);
     if (!queue)
         throw new Error("Queue not found in the selected account.");
-    const roster=await resolveMemberNames(await p.members(queueId));
-    const plan: Plan = { id: randomUUID(), queue, members: roster.members, nameWarning:roster.warning, mode: (await config()).mode, account: (await config()).account, expiresAt: Date.now() + 120000 };
+    const selected=validateQueueActionOptions(options),action=queueAction(selected);
+    const current=await p.members(queueId);
+    const targets=action==="login_selected"?selected.userKeys!.map(userKey=>current.find(m=>m.userKey===userKey)||{userKey}):current.filter(m=>action==="logout_all"?!selected.excludedUserKeys!.includes(m.userKey):selected.userKeys!.includes(m.userKey));
+    const roster=await resolveMemberNames(targets);
+    const plan: Plan = { ...selected,id: randomUUID(), queue, members: roster.members, nameWarning:roster.warning, mode: (await config()).mode, account: (await config()).account, expiresAt: Date.now() + 120000 };
     (await put("plans", plan.id, plan));
-    (await audit("reset.preview", `${queue.name}: ${plan.members.length} users; plan ${plan.id}`));
+    (await audit("agents.preview", `${queueActionLabels[action]}; ${queue.name}: ${plan.members.length} users; plan ${plan.id}`));
     return plan;
 }
 export async function execute(planId: string, actor: string, p?: QueueProvider) {
@@ -20,6 +24,7 @@ export async function execute(planId: string, actor: string, p?: QueueProvider) 
     const plan = (await get<Plan>("plans", planId));
     if (!plan || plan.expiresAt < Date.now() || plan.mode !== (await config()).mode || plan.account !== (await config()).account)
         throw new Error("Preview expired. Refresh the roster and preview again.");
+    const login=queueAction(plan)==="login_selected";
     (await assertWritable(plan.queue.id));
     const owner = (await lease(`queue:${plan.queue.id}`, 600000));
     if (!owner)
@@ -28,9 +33,9 @@ export async function execute(planId: string, actor: string, p?: QueueProvider) 
         // A plan is single use across processes. Persist its run before any remote mutation.
         if ((await get<Run>("runs", planId)))
             throw new Error("This preview has already been executed. Check its run history.");
-        const run: Run = { id: planId, queueId: plan.queue.id, queueName: plan.queue.name, createdAt: new Date().toISOString(), actor, mode: (await config()).mode, status: "running", outcomes: plan.members.map(m => ({ userKey: m.userKey, status: "pending" })) };
+        const run: Run = { queueAction:queueAction(plan),userKeys:plan.userKeys,excludedUserKeys:plan.excludedUserKeys,id: planId, queueId: plan.queue.id, queueName: plan.queue.name, createdAt: new Date().toISOString(), actor, mode: (await config()).mode, status: "running", outcomes: plan.members.map(m => ({ userKey: m.userKey,name:m.name, status: "pending" })) };
         (await put("runs", run.id, run));
-        (await audit("reset.started", `${run.id}: ${run.outcomes.length} users; ${actor}`));
+        (await audit("agents.started", `${queueActionLabels[queueAction(plan)]}; ${run.id}: ${run.outcomes.length} users; ${actor}`));
         try {
             // Only the approved snapshot is touched. New arrivals are left alone.
             const current = new Set((await p.members(plan.queue.id)).map(m => m.userKey));
@@ -42,18 +47,18 @@ export async function execute(planId: string, actor: string, p?: QueueProvider) 
                     item.detail = "Run deadline reached; no request sent.";
                     continue;
                 }
-                if (!current.has(item.userKey)) {
-                    item.status = "already_out";
+                if (current.has(item.userKey)===login) {
+                    item.status = login?"already_in":"already_out";
                     continue;
                 }
                 item.status = "attempting";
                 (await put("runs", run.id, run));
-                (await audit("logout.attempt", `${run.id}: ${item.userKey}`));
+                (await audit(login?"login.attempt":"logout.attempt", `${run.id}: ${item.userKey}`));
                 try {
-                    await p.membership(plan.queue.id, item.userKey, false);
+                    await p.membership(plan.queue.id, item.userKey, login);
                     const stillIn = (await p.members(plan.queue.id)).some(m => m.userKey === item.userKey);
-                    item.status = stillIn ? "still_logged_in" : "verified_out";
-                    item.detail = stillIn ? "Present after request; may have logged back in. No automatic retry." : "Absent in the post-request roster.";
+                    item.status = login?(stillIn?"verified_in":"still_logged_out"):(stillIn?"still_logged_in":"verified_out");
+                    item.detail = login?(stillIn?"Present in the post-request roster.":"Not present after login request; no automatic retry."):(stillIn ? "Present after request; may have logged back in. No automatic retry." : "Absent in the post-request roster.");
                 }
                 catch (error) {
                     item.status = "uncertain";
@@ -61,9 +66,9 @@ export async function execute(planId: string, actor: string, p?: QueueProvider) 
                     // Never repeat a possibly completed logout: the user may have rejoined.
                 }
                 (await put("runs", run.id, run));
-                (await audit("logout.result", `${run.id}: ${item.userKey} ${item.status}${item.detail ? `; ${item.detail}` : ""}`));
+                (await audit(login?"login.result":"logout.result", `${run.id}: ${item.userKey} ${item.status}${item.detail ? `; ${item.detail}` : ""}`));
             }
-            run.status = run.outcomes.every(o => ["verified_out", "already_out"].includes(o.status)) ? "complete" : "partial";
+            run.status = run.outcomes.every(o => ["verified_out", "already_out","verified_in","already_in"].includes(o.status)) ? "complete" : "partial";
         }
         catch (error) {
             run.status = "partial";
@@ -74,7 +79,7 @@ export async function execute(planId: string, actor: string, p?: QueueProvider) 
         }
         run.finishedAt = new Date().toISOString();
         (await put("runs", run.id, run));
-        (await audit("reset.finished", `${run.id}: ${run.status}`));
+        (await audit("agents.finished", `${run.id}: ${run.status}`));
         return run;
     }
     finally {

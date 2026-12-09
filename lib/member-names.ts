@@ -9,7 +9,8 @@ export function namedMembers(members:Member[],names:NameCache["names"]){
  return members.map(m=>({...m,name:byKey.get(m.userKey)||m.name}));
 }
 export async function resolveMemberNames(members:Member[]):Promise<{members:Member[];warning?:string}>{
- if(!members.length||(await config()).mode==="demo")return {members};
+ if(!members.length)return {members};
+ if((await config()).mode==="demo")return {members:namedMembers(members,[{userKey:"demo-andrew",name:"Andrew Adams"},{userKey:"demo-julian",name:"Julian"},{userKey:"demo-admin",name:"Sample administrator"}])};
  try{
   let cached=await get<NameCache>("member-names","directory");
   const missing=cached&&members.some(m=>!m.name&&!cached!.names.some(u=>u.userKey===m.userKey));

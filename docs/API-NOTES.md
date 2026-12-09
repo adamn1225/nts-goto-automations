@@ -54,3 +54,7 @@ Yealink's own phone feature can answer incoming calls independently of the GoTo 
 - Device inventory and find-me/follow-me are implemented read-only. Buttons, models, locations, user activity, call legs, and Call Control may help later tickets, but their existence alone does not supply an auto-answer detector. No calls are placed, answered, or hung up by this implementation.
 
 Sources: [GoTo Connect reference](https://developer.goto.com/GoToConnect/), [Authentication](https://developer.goto.com/Authentication), [refresh-token guide](https://developer.goto.com/guides/Authentication/05_HOW_refreshToken/).
+
+## Expanded queue controls
+
+See [Queue controls](QUEUE-CONTROLS.md) for the verified published operation inventory and current provider discrepancies. Queue on/off and ring-strategy writes are not exposed; generic extension creation/PATCH is restricted to direct extensions. Live metrics use `queueMetricsPeriods`, while the published schema calls the envelope `items`; both are supported.

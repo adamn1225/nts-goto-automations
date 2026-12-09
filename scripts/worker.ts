@@ -26,7 +26,7 @@ async function main() {
                     continue;
                 (await audit("schedule.started", `${schedule.id}: ${queueId}; ${local.date} ${schedule.time} Eastern`));
                 try {
-                    const plan = await preview(queueId);
+                    const plan = await preview(queueId,undefined,schedule);
                     // Do not run a late reset after slow discovery or a long earlier queue.
                     if (!due(schedule, new Date()))
                         throw new Error("Scheduled minute elapsed before execution; occurrence skipped.");
@@ -34,7 +34,7 @@ async function main() {
                 }
                 catch (error) {
                     (await audit("schedule.failed", `${schedule.id}: ${error instanceof Error ? error.message : "Unknown failure"}`));
-                    console.error("Scheduled reset failed; inspect audit history.");
+                    console.error("Scheduled agent action failed; inspect audit history.");
                 }
             }
         await new Promise(r => setTimeout(r, 10000));

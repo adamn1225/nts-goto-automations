@@ -1,9 +1,10 @@
+import type {QueueActionOptions} from "./queue-actions";
 export type Mode = "demo" | "live";
 export type Queue = { id: string; name: string; extensionNumber: string; type: string };
 export type Member = { userKey: string; name?: string };
-export type Schedule = { id: string; label: string; time: string; days: number[]; queueIds: string[]; enabled: boolean };
-export type Outcome = { userKey: string; status: "pending" | "attempting" | "verified_out" | "still_logged_in" | "uncertain" | "already_out"; detail?: string };
-export type Run = { id: string; queueId: string; queueName: string; createdAt: string; finishedAt?: string; actor: string; mode: Mode; status: "running" | "complete" | "partial" | "interrupted"; outcomes: Outcome[] };
-export type Plan = { id: string; queue: Queue; members: Member[]; nameWarning?:string; mode: Mode; account: string; expiresAt: number };
+export type Schedule = QueueActionOptions & { id: string; label: string; time: string; days: number[]; queueIds: string[]; enabled: boolean; date?:string };
+export type Outcome = { userKey: string; name?:string; status: "pending" | "attempting" | "verified_in" | "already_in" | "still_logged_out" | "verified_out" | "still_logged_in" | "uncertain" | "already_out"; detail?: string };
+export type Run = QueueActionOptions & { id: string; queueId: string; queueName: string; createdAt: string; finishedAt?: string; actor: string; mode: Mode; status: "running" | "complete" | "partial" | "interrupted"; outcomes: Outcome[] };
+export type Plan = QueueActionOptions & { id: string; queue: Queue; members: Member[]; nameWarning?:string; mode: Mode; account: string; expiresAt: number };
 export type Audit = { id: number; at: string; action: string; detail: string; mode: Mode };
 export type Evidence = { conversationSpaceId: string; participantId: string; lineId: string; userKey?: string; name: string; deviceId?: string; ringingAt?: string; connectedAt?: string; delayMs?: number; queueIds: string[]; quality: "complete" | "incomplete"; notes: string[] };

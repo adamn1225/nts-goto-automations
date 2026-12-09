@@ -1,3 +1,4 @@
+import {actionConfirmation,queueAction,queueActionLabels} from "@/lib/queue-actions";
 import {settingsChange} from "@/lib/settings-change";
 import {resolveMemberNames} from "@/lib/member-names";
 import {notifyAdministrators,notificationNotice,sameSchedule,scheduleSummary} from "@/lib/notifications";
@@ -9,7 +10,7 @@ import { guard, body, errorResponse } from "@/lib/security";
 import { provider, connectionInfo, collection, gotoRequest } from "@/lib/goto";
 import { audit, audits, get, put, remove, schedules, list } from "@/lib/db";
 import { preview, execute, changeMember, runs } from "@/lib/operations";
-import { validateSchedule } from "@/lib/schedule";
+import { validateSchedule,schedulesConflict,easternParts } from "@/lib/schedule";
 import { analyze, demoReport } from "@/lib/evidence";
 import type { Evidence, Plan } from "@/lib/types";
 import { authProvider } from "@/lib/supabase";
@@ -39,10 +40,10 @@ export async function POST(request: Request) {
         const text = (key: string) => { const v = b[key]; if (typeof v !== "string" || !v || v.length > 300)
             throw new Error(`Invalid ${key}.`); return v; };
         switch (b.action) {
-            case "preview": return Response.json(await preview(text("queueId")));
+            case "preview": return Response.json(await preview(text("queueId"),undefined,{queueAction:b.queueAction as import("@/lib/queue-actions").QueueAction,userKeys:b.userKeys as string[],excludedUserKeys:b.excludedUserKeys as string[]}));
             case "execute": {
                 const id = text("planId"), plan = (await get<Plan>("plans", id));
-                if (!plan || b.confirmation !== `RESET ${plan.queue.extensionNumber}`)
+                if (!plan || b.confirmation !== actionConfirmation(plan,plan.queue.extensionNumber) && (plan.queueAction||b.confirmation!==`RESET ${plan.queue.extensionNumber}`))
                     throw new Error("Type the reset confirmation exactly.");
                 if(netlifyRuntime())return Response.json(await enqueueManual(plan,`operator:${operator.id}`),{status:202});
                 return Response.json(await execute(id, `operator:${operator.id}`));
@@ -56,6 +57,8 @@ export async function POST(request: Request) {
                 return await settingsChange(async()=>{
                 const schedule = validateSchedule(b.schedule);
                 const previous=await get<import("@/lib/types").Schedule>("schedules",schedule.id);
+                const now=easternParts(new Date());if(schedule.enabled&&schedule.date&&(schedule.date<now.date||schedule.date===now.date&&schedule.time<=now.time))throw new Error("Choose a future one-time date/time, or leave the schedule off.");
+                if((await schedules()).some(other=>schedulesConflict(schedule,other)))throw new Error("A conflicting action already targets this queue at that time. Choose a different time or disable the other schedule.");
                 const queues = await (await provider()).queues();
                 for (const id of schedule.queueIds)
                     if (!queues.some(q => q.id === id))
@@ -64,8 +67,8 @@ export async function POST(request: Request) {
                     for (const id of schedule.queueIds)
                         (await assertWritable(id));
                 (await put("schedules", schedule.id, schedule));
-                (await audit("schedule.updated", `${schedule.label}: ${schedule.time} Eastern; ${schedule.enabled ? "enabled" : "disabled"}; days ${schedule.days.join(",")}; queues ${schedule.queueIds.join(",")}`));
-                const mail=sameSchedule(previous,schedule)?undefined:await notifyAdministrators(previous?"Reset schedule updated":"Reset schedule created",`${previous?`Previous settings:\n${scheduleSummary(previous,queues)}\n\n`:""}Current settings:\n${scheduleSummary(schedule,queues)}`,operator);
+                (await audit("schedule.updated", `${schedule.label}: ${queueActionLabels[queueAction(schedule)]}; agents ${(schedule.userKeys||[]).join(",")||"current roster"}; exceptions ${(schedule.excludedUserKeys||[]).join(",")||"none"}; ${schedule.time} Eastern; ${schedule.enabled ? "enabled" : "disabled"}; days ${schedule.days.join(",")}; queues ${schedule.queueIds.join(",")}`));
+                const mail=sameSchedule(previous,schedule)?undefined:await notifyAdministrators(previous?"Agent schedule updated":"Agent schedule created",`${previous?`Previous settings:\n${scheduleSummary(previous,queues)}\n\n`:""}Current settings:\n${scheduleSummary(schedule,queues)}`,operator);
                 return Response.json({...schedule,notification:notificationNotice(mail)});
             });
             }
@@ -96,7 +99,7 @@ export async function POST(request: Request) {
                 const previous=await get<import("@/lib/types").Schedule>("schedules",id);
                 (await remove("schedules", id));
                 (await audit("schedule.deleted", id));
-                const mail=previous?await notifyAdministrators("Reset schedule removed",scheduleSummary(previous,await(await provider()).queues().catch(()=>[])),operator):undefined;
+                const mail=previous?await notifyAdministrators("Agent schedule removed",scheduleSummary(previous,await(await provider()).queues().catch(()=>[])),operator):undefined;
                 return Response.json({ ok: true,notification:notificationNotice(mail) });
             });
             }

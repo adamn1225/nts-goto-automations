@@ -16,6 +16,8 @@ Open **http://localhost:3000**. The default workspace is **demo**: membership ch
 
 ## What works
 
+- **Queue controls** adds explicit bulk agent login/logout, logout exceptions, named previews, queue extension diagnostics, queue metrics and agent-state history. Schedules support explicit actions and one-date or weekly recurrence. [Capabilities and API limits](docs/QUEUE-CONTROLS.md).
+
 - Admin-issued email invitations let users choose their own passwords. Both NTS email domains resolve to the same existing identity. Enabled administrators receive aggregated queue/schedule change emails. See [email and login](docs/EMAIL-AND-LOGIN.md).
 
 - **History** retrieves completed call summaries (`cr.v1.read`) and queue-caller visits (`queue-caller.v1.read` plus the relevant Contact Center entitlement). Last 24 hours/7 days or custom UTC-converted windows up to 31 days, queue filtering, and explicit pagination. Fetch times display in Eastern. Summary counts and queue-visit counts are kept separate.
