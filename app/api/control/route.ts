@@ -1,12 +1,6 @@
 import { actionConfirmation, queueAction, queueActionLabels } from "@/lib/queue-actions";
 import { settingsChange } from "@/lib/settings-change";
 import { resolveMemberNames } from "@/lib/member-names";
-import {
-  notifyAdministrators,
-  notificationNotice,
-  sameSchedule,
-  scheduleSummary,
-} from "@/lib/notifications";
 import { enqueueManual, type Job } from "@/lib/cloud-scheduler";
 import { netlifyRuntime } from "@/lib/cloud-store";
 import { integrationOwner } from "@/lib/integration-owner";
@@ -125,7 +119,6 @@ export async function POST(request: Request) {
       case "schedule": {
         return await settingsChange(async () => {
           const schedule = validateSchedule(b.schedule);
-          const previous = await get<import("@/lib/types").Schedule>("schedules", schedule.id);
           const now = easternParts(new Date());
           if (
             schedule.enabled &&
@@ -147,14 +140,7 @@ export async function POST(request: Request) {
             "schedule.updated",
             `${schedule.label}: ${queueActionLabels[queueAction(schedule)]}; agents ${(schedule.userKeys || []).join(",") || "current roster"}; exceptions ${(schedule.excludedUserKeys || []).join(",") || "none"}; ${schedule.time} Eastern; ${schedule.enabled ? "enabled" : "disabled"}; days ${schedule.days.join(",")}; queues ${schedule.queueIds.join(",")}`,
           );
-          const mail = sameSchedule(previous, schedule)
-            ? undefined
-            : await notifyAdministrators(
-                previous ? "Agent schedule updated" : "Agent schedule created",
-                `${previous ? `Previous settings:\n${scheduleSummary(previous, queues)}\n\n` : ""}Current settings:\n${scheduleSummary(schedule, queues)}`,
-                operator,
-              );
-          return Response.json({ ...schedule, notification: notificationNotice(mail) });
+          return Response.json(schedule);
         });
       }
       case "queue-access": {
@@ -191,30 +177,15 @@ export async function POST(request: Request) {
           const allowed = (c: typeof after, id: string) =>
             c.allowlist.includes("*") || c.allowlist.includes(id);
           const changed = chosen.filter((q) => allowed(before, q.id) !== allowed(after, q.id));
-          const mail = changed.length
-            ? await notifyAdministrators(
-                `Queue automation access ${b.allowed ? "enabled" : "disabled"}`,
-                `${changed.length} queue(s) ${b.allowed ? "allowed" : "blocked"} in this application:\n${changed.map((q) => `${q.name} (ext ${q.extensionNumber})`).join("\n")}`,
-                operator,
-              )
-            : undefined;
-          return Response.json({ changed: changed.length, notification: notificationNotice(mail) });
+          return Response.json({ changed: changed.length });
         });
       }
       case "schedule-delete": {
         return await settingsChange(async () => {
           const id = text("id");
-          const previous = await get<import("@/lib/types").Schedule>("schedules", id);
           await remove("schedules", id);
           await audit("schedule.deleted", id);
-          const mail = previous
-            ? await notifyAdministrators(
-                "Agent schedule removed",
-                scheduleSummary(previous, await (await provider()).queues().catch(() => [])),
-                operator,
-              )
-            : undefined;
-          return Response.json({ ok: true, notification: notificationNotice(mail) });
+          return Response.json({ ok: true });
         });
       }
       case "demo-restore": {

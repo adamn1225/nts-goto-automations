@@ -58,5 +58,6 @@ export async function runScheduledJob(id:string){
    job.status=run.status==="complete"?"complete":"failed";job.detail=run.status;
   }catch(e){job.status="failed";job.detail=e instanceof Error?e.message:"Agent action failed";}
   await put("jobs",id,job);await audit("scheduler.finished",`${id}: ${job.status}`);
+  if(job.scheduleId){const {notifyRunResult}=await import("./notifications");await notifyRunResult(`Automation ${job.status==="complete"?"succeeded":"failed"}`,`Schedule ${job.scheduleId} on queue ${job.queueId}: ${job.status}${job.detail?` (${job.detail})`:""}.`).catch(()=>{});}
  }finally{await release(`job:${id}`,owner);}
 }

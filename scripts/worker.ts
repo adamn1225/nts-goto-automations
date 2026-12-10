@@ -1,5 +1,6 @@
 import { loadEnvConfig } from "@next/env";
-loadEnvConfig(process.cwd());
+// Local runs use .env.local; only NODE_ENV=production loads .env.production.
+loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
 async function main() {
     const { config } = await import("../lib/config");
     const { audit, schedules, claimOccurrence, put } = await import("../lib/db");
@@ -30,11 +31,21 @@ async function main() {
                     // Do not run a late reset after slow discovery or a long earlier queue.
                     if (!due(schedule, new Date()))
                         throw new Error("Scheduled minute elapsed before execution; occurrence skipped.");
-                    await execute(plan.id, `schedule:${schedule.id}`);
+                    const run = await execute(plan.id, `schedule:${schedule.id}`);
+                    const { notifyRunResult } = await import("../lib/notifications");
+                    await notifyRunResult(
+                        `Automation ${run.status === "complete" ? "succeeded" : "finished with issues"}: ${schedule.label}`,
+                        `${schedule.label} (${schedule.time} Eastern) on ${run.queueName}: ${run.status}. ${run.outcomes.length} agent(s) processed.`,
+                    ).catch(() => {});
                 }
                 catch (error) {
                     (await audit("schedule.failed", `${schedule.id}: ${error instanceof Error ? error.message : "Unknown failure"}`));
                     console.error("Scheduled agent action failed; inspect audit history.");
+                    const { notifyRunResult } = await import("../lib/notifications");
+                    await notifyRunResult(
+                        `Automation failed: ${schedule.label}`,
+                        `${schedule.label} (${schedule.time} Eastern) did not complete: ${error instanceof Error ? error.message : "Unknown failure"}`,
+                    ).catch(() => {});
                 }
             }
         await new Promise(r => setTimeout(r, 10000));

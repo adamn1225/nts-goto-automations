@@ -1,7 +1,7 @@
 "use client";
 import type { SchedulerStatus } from "@/lib/schedule-readiness";
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { Audit, Evidence, Member, Mode, Plan, Queue, Run, Schedule } from "@/lib/types";
 import { UserDirectory, QueueCatalog } from "./components/directory";
@@ -180,6 +180,11 @@ export default function Home() {
     [filter, setFilter] = useState(""),
     [extension, setExtension] = useState(""),
     [routing, setRouting] = useState<unknown>();
+  const [scheduleId, setScheduleId] = useState("");
+  const authRef = useRef(false);
+  useEffect(() => {
+    authRef.current = auth;
+  }, [auth]);
   const refresh = useCallback(async () => {
     try {
       const d = await api<Dashboard>(undefined, queueId);
@@ -193,7 +198,10 @@ export default function Home() {
   }, [queueId]);
   useEffect(() => {
     const start = setTimeout(() => void refresh(), 0);
-    const timer = setInterval(() => void refresh(), 30_000);
+    // Don't keep polling a signed-out session; it only produces 401s.
+    const timer = setInterval(() => {
+      if (!authRef.current) void refresh();
+    }, 30_000);
     return () => {
       clearTimeout(start);
       clearInterval(timer);
@@ -740,49 +748,77 @@ export default function Home() {
                       </div>
                     </div>
                   )}
-                  <div className="schedule-grid">
-                    {data.schedules.map((s) => (
-                      <ScheduleCard
-                        key={JSON.stringify(s)}
-                        schedule={s}
-                        scheduler={data.scheduler}
-                        queues={data.queues}
-                        busy={busy || data.operator.role === "viewer"}
-                        save={(value) =>
-                          void act(async () => {
-                            const result = await api<{ notification?: string }>({
-                              action: "schedule",
-                              schedule: value,
-                            });
-                            setNotice(
-                              (value.enabled
-                                ? "Schedule saved ON. Check the worker heartbeat before testing."
-                                : "Schedule saved OFF. It will not run automatically.") +
-                                (result.notification || ""),
-                            );
-                          })
-                        }
-                        remove={() =>
-                          void act(async () => {
-                            const result = await api<{ notification?: string }>({
-                              action: "schedule-delete",
-                              id: s.id,
-                            });
-                            setNotice("Schedule removed." + (result.notification || ""));
-                          })
-                        }
-                      />
-                    ))}
-                  </div>
+                  {(() => {
+                    const ordered = [...data.schedules].sort(
+                      (x, y) => Number(y.enabled) - Number(x.enabled),
+                    );
+                    const s = ordered.find((x) => x.id === scheduleId) ?? ordered[0];
+                    return (
+                      <div className="schedule-layout">
+                        <nav className="schedule-list" aria-label="Schedules">
+                          {ordered.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={`schedule-list-item ${item.id === s?.id ? "active" : ""} ${item.enabled ? "" : "disabled"}`}
+                              onClick={() => setScheduleId(item.id)}
+                            >
+                              <span className="schedule-list-name">{item.label || "Untitled"}</span>
+                              <span className="schedule-list-meta">
+                                {item.enabled ? "ON" : "OFF"} · {item.time}
+                              </span>
+                            </button>
+                          ))}
+                          {!ordered.length && <p className="muted">No schedules yet.</p>}
+                        </nav>
+                        <div className="schedule-grid">
+                          {s && (
+                            <ScheduleCard
+                              key={JSON.stringify(s)}
+                              schedule={s}
+                              scheduler={data.scheduler}
+                              queues={data.queues}
+                              busy={busy || data.operator.role === "viewer"}
+                              save={(value) =>
+                                void act(async () => {
+                                  const result = await api<{ notification?: string }>({
+                                    action: "schedule",
+                                    schedule: value,
+                                  });
+                                  setNotice(
+                                    (value.enabled
+                                      ? "Schedule saved ON. Check the worker heartbeat before testing."
+                                      : "Schedule saved OFF. It will not run automatically.") +
+                                      (result.notification || ""),
+                                  );
+                                })
+                              }
+                              remove={() =>
+                                void act(async () => {
+                                  const result = await api<{ notification?: string }>({
+                                    action: "schedule-delete",
+                                    id: s.id,
+                                  });
+                                  setNotice("Schedule removed." + (result.notification || ""));
+                                })
+                              }
+                            />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <button
                     className="btn secondary"
                     disabled={busy || data.operator.role === "viewer"}
                     onClick={() =>
                       void act(async () => {
+                        const id = crypto.randomUUID();
+                        setScheduleId(id);
                         await api({
                           action: "schedule",
                           schedule: {
-                            id: crypto.randomUUID(),
+                            id,
                             label: "New queue reset",
                             time: "17:00",
                             days: [1, 2, 3, 4, 5],

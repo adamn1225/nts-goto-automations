@@ -43,15 +43,19 @@ export function ScheduleCard({
     >
       <div className="schedule-top">
         <strong>Agent action schedule</strong>
-        <label className="switch-label">
-          <input
-            disabled={busy}
-            type="checkbox"
-            checked={draft.enabled}
-            onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
-          />
-          {draft.enabled ? "Schedule on" : "Schedule off"}
-        </label>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={draft.enabled}
+          disabled={busy}
+          className={`toggle ${draft.enabled ? "on" : "off"}`}
+          onClick={() => setDraft({ ...draft, enabled: !draft.enabled })}
+        >
+          <span className="toggle-track">
+            <span className="toggle-knob" />
+          </span>
+          <span className="toggle-text">{draft.enabled ? "ON" : "OFF"}</span>
+        </button>
       </div>
       <p className="muted">
         This switch enables this automation only. It does not turn incoming queue calls on or off.
@@ -72,194 +76,208 @@ export function ScheduleCard({
               </ul>
             </>
           )}
-          {!draft.enabled && <p>Saving this form keeps it OFF unless you check Schedule on.</p>}
+          {!draft.enabled && <p>Saving this form keeps it OFF unless you switch it ON.</p>}
         </div>
       </div>
-      <label>
-        Schedule name
-        <input
-          disabled={busy}
-          value={draft.label}
-          maxLength={80}
-          required
-          onChange={(e) => setDraft({ ...draft, label: e.target.value })}
-        />
-      </label>
-      <QueueActionFields
-        value={draft}
-        disabled={busy}
-        change={(options) => setDraft({ ...draft, ...options })}
-      />
-      <label>
-        Repeat
-        <select
-          disabled={busy}
-          value={draft.date ? "once" : "weekly"}
-          onChange={(e) =>
-            setDraft({
-              ...draft,
-              date:
-                e.target.value === "once"
-                  ? new Intl.DateTimeFormat("en-CA", {
-                      timeZone: "America/New_York",
-                      year: "numeric",
-                      month: "2-digit",
-                      day: "2-digit",
-                    }).format(new Date())
-                  : undefined,
-            })
-          }
-        >
-          <option value="weekly">Every selected weekday</option>
-          <option value="once">Once on a specific date</option>
-        </select>
-      </label>
-      {draft.date && (
-        <label>
-          Date · Eastern
-          <input
+      <div className="schedule-columns">
+        <div className="schedule-col">
+          <label>
+            Schedule name
+            <input
+              disabled={busy}
+              value={draft.label}
+              maxLength={80}
+              required
+              onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+            />
+          </label>
+          <QueueActionFields
+            value={draft}
             disabled={busy}
-            required
-            type="date"
-            value={draft.date}
-            onChange={(e) => {
-              const date = e.target.value;
-              setDraft({
-                ...draft,
-                date,
-                days: date ? [new Date(date + "T12:00:00Z").getUTCDay()] : draft.days,
-              });
-            }}
+            change={(options) => setDraft({ ...draft, ...options })}
           />
-        </label>
-      )}
-      <label>
-        Action time · Eastern
-        <input
-          disabled={busy}
-          className="time-input"
-          type="time"
-          required
-          value={draft.time}
-          onChange={(e) => setDraft({ ...draft, time: e.target.value })}
-        />
-      </label>
-      {!draft.date && (
-        <fieldset>
-          <legend>Run on</legend>
-          <div className="day-picker">
-            {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
-              <button
-                key={i}
+          <label>
+            Repeat
+            <select
+              disabled={busy}
+              value={draft.date ? "once" : "weekly"}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  date:
+                    e.target.value === "once"
+                      ? new Intl.DateTimeFormat("en-CA", {
+                          timeZone: "America/New_York",
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                        }).format(new Date())
+                      : undefined,
+                })
+              }
+            >
+              <option value="weekly">Every selected weekday</option>
+              <option value="once">Once on a specific date</option>
+            </select>
+          </label>
+          {draft.date && (
+            <label>
+              Date · Eastern
+              <input
                 disabled={busy}
-                type="button"
-                aria-label={
-                  ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][i]
-                }
-                aria-pressed={draft.days.includes(i)}
-                className={draft.days.includes(i) ? "selected" : ""}
-                onClick={() =>
+                required
+                type="date"
+                value={draft.date}
+                onChange={(e) => {
+                  const date = e.target.value;
                   setDraft({
                     ...draft,
-                    days: draft.days.includes(i)
-                      ? draft.days.filter((v) => v !== i)
-                      : [...draft.days, i],
-                  })
-                }
-              >
-                {d}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      <fieldset>
-        <legend>Target queues · {selected.length} selected</legend>
-        {selected.length > 0 && (
-          <div className="queue-chips">
-            {(showAllChips ? selected : selected.slice(0, CHIP_LIMIT)).map((q) => (
-              <span className="queue-chip" key={q.id}>
-                {q.name} · {q.extensionNumber}
+                    date,
+                    days: date ? [new Date(date + "T12:00:00Z").getUTCDay()] : draft.days,
+                  });
+                }}
+              />
+            </label>
+          )}
+          <label>
+            Action time · Eastern
+            <input
+              disabled={busy}
+              className="time-input"
+              type="time"
+              required
+              value={draft.time}
+              onChange={(e) => setDraft({ ...draft, time: e.target.value })}
+            />
+          </label>
+          {!draft.date && (
+            <fieldset>
+              <legend>Run on</legend>
+              <div className="day-picker">
+                {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+                  <button
+                    key={i}
+                    disabled={busy}
+                    type="button"
+                    aria-label={
+                      [
+                        "Sunday",
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday",
+                      ][i]
+                    }
+                    aria-pressed={draft.days.includes(i)}
+                    className={draft.days.includes(i) ? "selected" : ""}
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        days: draft.days.includes(i)
+                          ? draft.days.filter((v) => v !== i)
+                          : [...draft.days, i],
+                      })
+                    }
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+        </div>
+        <div className="schedule-col">
+          <fieldset>
+            <legend>Target queues · {selected.length} selected</legend>
+            {selected.length > 0 && (
+              <div className="queue-chips">
+                {(showAllChips ? selected : selected.slice(0, CHIP_LIMIT)).map((q) => (
+                  <span className="queue-chip" key={q.id}>
+                    {q.name} · {q.extensionNumber}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={`Remove ${q.name}`}
+                      onClick={() => setQueues(draft.queueIds.filter((id) => id !== q.id))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {selected.length > CHIP_LIMIT && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setShowAllChips(!showAllChips)}
+                  >
+                    {showAllChips ? "Show fewer" : `Show all ${selected.length}`}
+                  </button>
+                )}
+              </div>
+            )}
+            <input
+              aria-label="Search target queues"
+              type="search"
+              placeholder="Search to add queues by name or extension"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setShowAllResults(false);
+              }}
+            />
+            <div className="queue-results">
+              {(showAllResults ? available : available.slice(0, RESULT_LIMIT)).map((q) => (
                 <button
                   type="button"
+                  className="queue-result"
+                  key={q.id}
                   disabled={busy}
-                  aria-label={`Remove ${q.name}`}
-                  onClick={() => setQueues(draft.queueIds.filter((id) => id !== q.id))}
+                  onClick={() => setQueues([...draft.queueIds, q.id])}
                 >
-                  ×
+                  <span>
+                    {q.name} · Ext {q.extensionNumber}
+                  </span>
+                  <strong>+ Add</strong>
                 </button>
-              </span>
-            ))}
-            {selected.length > CHIP_LIMIT && (
+              ))}
+              {!available.length && (
+                <p className="muted">
+                  {search ? "No matching queues left to add." : "All queues are selected."}
+                </p>
+              )}
+            </div>
+            <div className="selection-actions">
+              {available.length > RESULT_LIMIT && (
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => setShowAllResults(!showAllResults)}
+                >
+                  {showAllResults ? "Show fewer" : `Show all ${available.length} results`}
+                </button>
+              )}
               <button
-                type="button"
                 className="text-button"
-                onClick={() => setShowAllChips(!showAllChips)}
+                type="button"
+                disabled={busy || !available.length}
+                onClick={() => setQueues([...draft.queueIds, ...available.map((q) => q.id)])}
               >
-                {showAllChips ? "Show fewer" : `Show all ${selected.length}`}
+                Add {available.length} {search ? "matching" : "remaining"}
               </button>
-            )}
-          </div>
-        )}
-        <input
-          aria-label="Search target queues"
-          type="search"
-          placeholder="Search to add queues by name or extension"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setShowAllResults(false);
-          }}
-        />
-        <div className="queue-results">
-          {(showAllResults ? available : available.slice(0, RESULT_LIMIT)).map((q) => (
-            <button
-              type="button"
-              className="queue-result"
-              key={q.id}
-              disabled={busy}
-              onClick={() => setQueues([...draft.queueIds, q.id])}
-            >
-              <span>
-                {q.name} · Ext {q.extensionNumber}
-              </span>
-              <strong>+ Add</strong>
-            </button>
-          ))}
-          {!available.length && (
-            <p className="muted">
-              {search ? "No matching queues left to add." : "All queues are selected."}
-            </p>
-          )}
+              <button
+                className="text-button"
+                type="button"
+                disabled={busy || !selected.length}
+                onClick={() => setQueues([])}
+              >
+                Clear queues
+              </button>
+            </div>
+          </fieldset>
         </div>
-        <div className="selection-actions">
-          {available.length > RESULT_LIMIT && (
-            <button
-              className="text-button"
-              type="button"
-              onClick={() => setShowAllResults(!showAllResults)}
-            >
-              {showAllResults ? "Show fewer" : `Show all ${available.length} results`}
-            </button>
-          )}
-          <button
-            className="text-button"
-            type="button"
-            disabled={busy || !available.length}
-            onClick={() => setQueues([...draft.queueIds, ...available.map((q) => q.id)])}
-          >
-            Add {available.length} {search ? "matching" : "remaining"}
-          </button>
-          <button
-            className="text-button"
-            type="button"
-            disabled={busy || !selected.length}
-            onClick={() => setQueues([])}
-          >
-            Clear queues
-          </button>
-        </div>
-      </fieldset>
+      </div>
       <div className="action-summary">
         <strong>
           {draft.enabled ? "When this schedule runs" : "If you enable and save this schedule"}:
