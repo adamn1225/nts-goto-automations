@@ -8,6 +8,7 @@ import { UserDirectory, QueueCatalog } from "./components/directory";
 import { AccountSettings, OperatorAdmin } from "./components/operators";
 import { AccountsPanel } from "./components/accounts";
 import { HistoryPanel } from "./components/history";
+import { AnswerSpeedPanel } from "./components/answer-speed";
 import { HelpCenter } from "./components/help";
 
 import { ScheduleCard } from "./components/schedules";
@@ -853,6 +854,7 @@ export default function Home() {
                       </p>
                     </div>
                   </div>
+                  <AnswerSpeedPanel queues={data.queues} />
                   <button
                     className="btn primary"
                     style={{ marginBottom: 18 }}
@@ -1104,6 +1106,7 @@ export default function Home() {
                                   <th>Device</th>
                                   <th>Model</th>
                                   <th>User key</th>
+                                  <th>Extension</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1119,13 +1122,32 @@ export default function Home() {
                                       <td>
                                         <strong>{d.name || "Unnamed device"}</strong>
                                         <small className="block">
-                                          {d.id}
+                                          Device ID: {d.id}
                                           <br />
-                                          {d.macAddress}
+                                          MAC: {d.macAddress}
                                         </small>
                                       </td>
                                       <td>{d.modelName || "Not supplied"}</td>
                                       <td>{d.assignedUserKey || "Unassigned"}</td>
+                                      <td>
+                                        {d.extensionId ? (
+                                          <>
+                                            <strong>Ext {d.extensionNumber}</strong>
+                                            <small className="block">
+                                              Extension ID: {d.extensionId}
+                                            </small>
+                                            <button
+                                              type="button"
+                                              className="btn secondary"
+                                              onClick={() => setExtension(d.extensionId)}
+                                            >
+                                              Use for routing
+                                            </button>
+                                          </>
+                                        ) : (
+                                          "Not found"
+                                        )}
+                                      </td>
                                     </tr>
                                   ))}
                               </tbody>

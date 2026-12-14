@@ -258,6 +258,34 @@ main {
   background: #fff1d6;
   color: #876223;
 }
+.badge.red {
+  background: #fde8e6;
+  color: #a02e24;
+}
+.answer-speed-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+  margin: 14px 0;
+}
+.answer-speed-controls label {
+  margin: 0;
+}
+.timing-detail {
+  padding: 14px 4px 6px;
+}
+.timing-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  margin: 8px 0 12px;
+}
+.timing-stats small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.7;
+}
 .badge.dark {
   background: #2c5058;
   color: #b8ddcf;

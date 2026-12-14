@@ -241,14 +241,28 @@ export async function POST(request: Request) {
         const devices = await collection<Record<string, unknown>>(
           `/voice-admin/v1/devices?accountKey=${encodeURIComponent(c.account)}&pageSize=100`,
         );
+        const extensions = await collection<Record<string, unknown>>(
+          `/voice-admin/v1/extensions?${new URLSearchParams({ accountKey: c.account, pageSize: "100" })}`,
+        ).catch(() => []);
+        const userKeyOf = (e: Record<string, unknown>) => {
+          const user = e.user as { id?: unknown } | undefined;
+          return String(e.userKey ?? e.assignedUserKey ?? e.userId ?? user?.id ?? "");
+        };
         return Response.json({
-          devices: devices.map(({ id, name, modelName, assignedUserKey, macAddress }) => ({
-            id,
-            name,
-            modelName,
-            assignedUserKey,
-            macAddress,
-          })),
+          devices: devices.map(({ id, name, modelName, assignedUserKey, macAddress }) => {
+            const ext = extensions.find(
+              (e) => assignedUserKey && userKeyOf(e) === String(assignedUserKey),
+            );
+            return {
+              id,
+              name,
+              modelName,
+              assignedUserKey,
+              macAddress,
+              extensionId: ext ? String(ext.id) : "",
+              extensionNumber: ext ? String(ext.number ?? "") : "",
+            };
+          }),
           note: "Read-only inventory. A device appearing here does not establish its auto-answer setting.",
         });
       }
