@@ -13,6 +13,7 @@ import { HelpCenter } from "./components/help";
 
 import { ScheduleCard } from "./components/schedules";
 import { QueueControls } from "./components/queue-controls";
+import { nextRun, runLabel } from "@/lib/schedule";
 import {
   queueAction,
   queueActionLabels,
@@ -266,6 +267,7 @@ export default function Home() {
     !!data?.worker &&
     now - Date.parse(data.worker.at) < (data.worker.kind === "netlify" ? 150_000 : 45_000);
   const enabled = data?.schedules.filter((s) => s.enabled).length || 0;
+  const next = data && now ? nextRun(data.schedules, new Date(now)) : undefined;
   const previewAgents = (options: QueueActionOptions = {}) =>
     q &&
     void act(async () => {
@@ -485,18 +487,14 @@ export default function Home() {
                 <>
                   <div className="stat-grid">
                     <Stat
-                      label="Logged-in brokers"
-                      value={
-                        data.readError || (data.mode === "live" && !data.connection.connected)
-                          ? "Unavailable"
-                          : String(data.members.length)
-                      }
+                      label="Next scheduled run"
+                      value={next ? runLabel(next.at, new Date(now)) : "None"}
                       detail={
-                        q
-                          ? `${q.name} · Ext ${q.extensionNumber}`
-                          : "Connect GoTo to discover queues"
+                        next
+                          ? `${next.schedule.label} · ${next.schedule.queueIds.length} ${next.schedule.queueIds.length === 1 ? "queue" : "queues"} · Eastern`
+                          : "No enabled schedules"
                       }
-                      icon="Queues"
+                      icon="Schedules"
                     />
                     <Stat
                       label="Enabled schedules"

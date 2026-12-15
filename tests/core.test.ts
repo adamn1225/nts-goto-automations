@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyze, demoReport } from "../lib/evidence";
-import { due, easternParts, validateSchedule } from "../lib/schedule";
+import { due, easternParts, nextRun, runLabel, validateSchedule } from "../lib/schedule";
 import { assertWritable } from "../lib/config";
 import { authorized, guard, encrypt, decrypt, sign, verified } from "../lib/security";
 import type { Member, Schedule } from "../lib/types";
@@ -24,6 +24,27 @@ test("weekends and disabled schedules do not run", () => {
     assert.equal(due(schedule, new Date("2026-12-12T22:00:00Z")), false);
     assert.equal(due({ ...schedule, enabled: false }, new Date("2026-12-08T22:00:00Z")), false);
     assert.ok(due({ ...schedule, days: [6] }, new Date("2026-12-12T22:00:00Z")));
+});
+test("next run finds the earliest enabled schedule across weekends and daylight time", () => {
+    const early: Schedule = { ...schedule, id: "early", label: "Open", time: "08:30" };
+    const tuesdayAfternoon = new Date("2026-12-08T21:00:00Z");
+    const today = nextRun([schedule, early], tuesdayAfternoon)!;
+    assert.equal(today.at.toISOString(), "2026-12-08T22:00:00.000Z");
+    assert.equal(runLabel(today.at, tuesdayAfternoon), "Today 5:00 PM");
+    const fridayNight = new Date("2026-12-11T23:00:00Z");
+    const monday = nextRun([schedule, early], fridayNight)!;
+    assert.equal(monday.schedule.id, "early");
+    assert.equal(monday.at.toISOString(), "2026-12-14T13:30:00.000Z");
+    assert.equal(runLabel(monday.at, fridayNight), "Mon 8:30 AM");
+    assert.equal(nextRun([schedule], new Date("2026-07-08T20:00:00Z"))!.at.toISOString(), "2026-07-08T21:00:00.000Z");
+    assert.equal(nextRun([schedule], new Date("2027-03-13T15:00:00Z"))!.at.toISOString(), "2027-03-15T21:00:00.000Z");
+    assert.equal(runLabel(new Date("2026-12-09T22:00:00Z"), tuesdayAfternoon), "Tomorrow 5:00 PM");
+});
+test("next run ignores disabled schedules and honors one-time dates", () => {
+    assert.equal(nextRun([{ ...schedule, enabled: false }], new Date("2026-12-08T12:00:00Z")), undefined);
+    const once: Schedule = { ...schedule, date: "2026-12-10", days: [4] };
+    assert.equal(nextRun([once], new Date("2026-12-08T12:00:00Z"))!.at.toISOString(), "2026-12-10T22:00:00.000Z");
+    assert.equal(nextRun([once], new Date("2026-12-11T12:00:00Z")), undefined);
 });
 test("arbitrary times, midnight, and DST repeat-hour dates are stable", () => {
     assert.equal(validateSchedule({ ...schedule, time: "03:27" }).time, "03:27");

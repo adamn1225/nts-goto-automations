@@ -5,6 +5,31 @@ export function easternParts(date: Date) {
   return { date:`${p.year}-${p.month}-${p.day}`, time:`${p.hour}:${p.minute}`, day:["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(p.weekday) };
 }
 export function due(schedule: Schedule, date: Date) { const p=easternParts(date); return schedule.enabled && (!schedule.date||schedule.date===p.date) && schedule.days.includes(p.day) && schedule.time===p.time; }
+// Earliest upcoming run among enabled schedules, looking a week ahead. Eastern is UTC-4 or UTC-5,
+// so both offsets are tried and only the one that really lands on the wall-clock time is kept.
+export function nextRun(schedules: Schedule[], from: Date) {
+  const [y,m,d]=easternParts(from).date.split("-").map(Number);
+  let best: {at:Date;schedule:Schedule}|undefined;
+  for(const schedule of schedules) {
+    if(!schedule.enabled) continue;
+    for(let k=0;k<=8;k++) {
+      const day=new Date(Date.UTC(y,m-1,d+k,12)), date=day.toISOString().slice(0,10);
+      if((schedule.date&&schedule.date!==date)||!schedule.days.includes(day.getUTCDay())) continue;
+      for(const offset of ["-04:00","-05:00"]) {
+        const at=new Date(`${date}T${schedule.time}:00${offset}`), p=easternParts(at);
+        if(p.date===date && p.time===schedule.time && at>from && (!best||at<best.at)) best={at,schedule};
+      }
+    }
+  }
+  return best;
+}
+export function runLabel(at: Date, from: Date) {
+  const day=easternParts(at).date, today=easternParts(from).date;
+  const tomorrow=new Date(Date.parse(today+"T12:00:00Z")+86400000).toISOString().slice(0,10);
+  const clock=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit"}).format(at);
+  const name=day===today?"Today":day===tomorrow?"Tomorrow":new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"short"}).format(at);
+  return `${name} ${clock}`;
+}
 export function validateSchedule(value: unknown): Schedule {
   const s=value as Schedule;
   if(!s || typeof s.id!=="string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(s.id) || typeof s.label!=="string" || !s.label.trim() || s.label.length>80 || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time) || typeof s.enabled!=="boolean" || !Array.isArray(s.days) || !s.days.length || s.days.some(d=>!Number.isInteger(d)||d<0||d>6) || !Array.isArray(s.queueIds) || s.queueIds.some(q=>typeof q!=="string" || !q || q.length>200)) throw new Error("Invalid schedule.");
